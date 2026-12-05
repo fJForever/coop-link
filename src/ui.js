@@ -395,9 +395,9 @@ export class CoopUI {
           </div>
 
           <div class="stc-launch-tiles">
-            <button type="button" class="stc-tile" data-launch-panel="cards">
-              <div class="stc-tile-top"><span>🎭 选角色卡</span></div>
-              <span class="stc-tile-sub">海报墙切卡 / 新对话</span>
+            <button type="button" class="stc-tile" data-launch-panel="overview">
+              <div class="stc-tile-top"><span>🃏 拆卡选角</span></div>
+              <span class="stc-tile-sub">AI 提角色 / 秘密信封</span>
             </button>
             <button type="button" class="stc-tile" data-launch-panel="room">
               <div class="stc-tile-top"><span>🔐 联机房间</span><span class="stc-tile-badge st-coop-hidden" data-badge="room"></span></div>
@@ -408,8 +408,8 @@ export class CoopUI {
               <span class="stc-tile-sub">场外加密悄悄话</span>
             </button>
             <button type="button" class="stc-tile" data-launch-panel="whisper">
-              <div class="stc-tile-top"><span>✉️ 递小纸条</span><span class="stc-tile-badge st-coop-hidden" data-badge="whisper"></span></div>
-              <span class="stc-tile-sub">给 AI 塞隐藏导演指令</span>
+              <div class="stc-tile-top"><span>✉️ 导演台</span><span class="stc-tile-badge st-coop-hidden" data-badge="whisper"></span></div>
+              <span class="stc-tile-sub">口味 / 私密加料 / 纸条</span>
             </button>
           </div>
 

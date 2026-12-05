@@ -15,6 +15,7 @@ import {
   getActiveCharacterName,
   getActiveCharacterProfile,
   makePayload,
+  safeJsonClone,
 } from "./protocol.js";
 
 const STREAM_THROTTLE_MS = 300;
@@ -55,6 +56,7 @@ export class HostEngine {
     this.batchQueue = new Map(); // peerId -> { peerId, nickname, roleName, text, updatedAt }
     this.privateChat = []; // 双方加密私聊记录（仅内存，不进剧情）
     this.whispers = []; // 给 AI 递的隐藏小纸条（仅房主侧注入 Prompt）
+    this.roleBoard = null; // Mini-Duo 拆卡角色板与认领状态
 
     // 增量同步环形日志与删除定位影子索引
     this.revLog = [];
@@ -185,6 +187,7 @@ export class HostEngine {
       pendingGuests: this.getPendingGuestsArray(),
       privateChat: this.privateChat.slice(),
       whispers: this.whispers.slice(),
+      roleBoard: this.roleBoard,
       characterName: getActiveCharacterName(this.getContext?.()),
       characterProfile: getActiveCharacterProfile(this.getContext?.()),
     });
@@ -377,6 +380,11 @@ export class HostEngine {
         await this.handleIncomingWhisper(payload, fromPeerId);
         return;
 
+      case MSG_KIND.ROLE_CLAIM:
+        if (!this.isPeerApproved(fromPeerId)) return;
+        await this.handleIncomingRoleClaim(payload, fromPeerId);
+        return;
+
       default:
         return;
     }
@@ -527,6 +535,48 @@ export class HostEngine {
     );
   }
 
+  // ───────── Mini-Duo 拆卡角色板与双人认领同步 ─────────
+
+  async setRoleBoard(board, broadcast = true) {
+    this.roleBoard = board ? safeJsonClone(board) : null;
+    this.emitState();
+    if (broadcast && this.active && this.roleBoard) {
+      await this.broadcastRoleBoard();
+    }
+  }
+
+  async broadcastRoleBoard(target = "all") {
+    if (!this.roleBoard) return;
+    const payload = makePayload(MSG_KIND.ROLE_BOARD, { roleBoard: this.roleBoard }, this.rev);
+    if (target === "all") {
+      await this.sendToApproved(payload);
+    } else {
+      await this.safeSend(payload, target);
+    }
+  }
+
+  async handleIncomingRoleClaim(payload, fromPeerId) {
+    if (!this.roleBoard || !Array.isArray(this.roleBoard.roles)) return;
+    const roleId = String(payload.roleId || "");
+    const claims = { ...(this.roleBoard.claims || {}) };
+    if (!roleId) {
+      delete claims[fromPeerId];
+    } else {
+      const role = this.roleBoard.roles.find((r) => r.id === roleId);
+      if (!role) return;
+      const profile = this.guestProfiles.get(fromPeerId);
+      const label = String(payload.playerLabel || profile?.nickname || "搭档").trim() || "搭档";
+      claims[fromPeerId] = { roleId: role.id, roleName: role.name, playerLabel: label };
+      if (profile) {
+        profile.roleName = role.name;
+      }
+      this.notify("info", `搭档「${label}」认领了角色「${role.name}」。`);
+    }
+    this.roleBoard = { ...this.roleBoard, claims };
+    this.emitState();
+    await this.broadcastRoleBoard();
+  }
+
   async handleHello(payload, fromPeerId) {
     const nickname = String(payload.nickname || "搭档").trim().slice(0, 32) || "搭档";
     const roleName = String(payload.roleName || nickname).trim().slice(0, 32) || nickname;
@@ -587,6 +637,7 @@ export class HostEngine {
         batchQueue: this.getBatchQueueArray(),
         privateChat: this.privateChat.slice(-30),
         whisperSummary: this.getWhisperSummaryForGuests(),
+        roleBoard: this.roleBoard,
       },
       this.rev
     );
@@ -920,7 +971,8 @@ export class HostEngine {
       this.boundListeners.push([eventName, handler]);
     };
 
-    add(et.GENERATION_STARTED, () => {
+    add(et.GENERATION_STARTED, (type, _options, dryRun) => {
+      if (dryRun || type === "quiet" || type === "impersonate") return;
       this.setBusy(true);
       this.resetStreamThrottle();
     });
@@ -988,6 +1040,7 @@ export class HostEngine {
 
     add(et.CHAT_CHANGED, () => {
       if (!this.active) return;
+      this.setBusy(false);
       this.committedFingerprints.clear();
       this.revLog = [];
       this.resetStreamThrottle();

@@ -34,6 +34,12 @@ import {
   renderStoryMessageHtml,
   splitHtmlBlocks,
 } from "../src/story-renderer.js";
+import {
+  buildRoleCastPrompt,
+  drawSpiceOffers,
+  parseAnalyzedCardJson,
+  quickExtractRolesFromCard,
+} from "../src/card-analyzer.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -120,6 +126,35 @@ async function runUnitTests() {
   const exportedMd = exportChatToMarkdown([{ name: "COOP LINK", mes: mixedMes }], "测试剧场");
   assert.ok(exportedMd.includes("# 测试剧场") && exportedMd.includes("剧情第一段") && !exportedMd.includes("内部思考"));
 
+  // 校验 v0.4.0 Mini-Duo 拆卡提取角色 + 去前端代码 + 选角静默注入 + 私密加料抽卡
+  const quickRes = quickExtractRolesFromCard({
+    name: "Seraphina",
+    description: "<style>.x{}</style>森林守护者，温柔而敏锐。",
+    personality: "温和谨慎",
+    scenario: "微光木屋",
+    worldbook: [
+      { title: "状态栏格式", content: "<UpdateVariable>hp=10</UpdateVariable>" },
+      { title: "艾琳", content: "外貌：银发红瞳，性格傲娇，身份是边境药剂师。" },
+    ],
+  });
+  assert.equal(quickRes.roles.length, 3);
+  assert.equal(quickRes.roles[2].name, "艾琳");
+  assert.ok(!quickRes.cleanProfile.includes("<style>"));
+  const parsedAi = parseAnalyzedCardJson(
+    "<thinking>draft</thinking>\n```json\n{\"roles\":[{\"id\":\"r1\",\"name\":\"Seraphina\",\"summary\":\"森之守望者\",\"tone\":\"轻柔\",\"secret\":\"隐瞒森林诅咒\",\"goal\":\"护送旅人\"}],\"cleanProfile\":\"纯净设定\",\"strippedNotes\":\"移除状态栏\"}\n```"
+  );
+  assert.equal(parsedAi.analyzedBy, "ai");
+  assert.equal(parsedAi.roles[0].secret, "隐瞒森林诅咒");
+  const castPrompt = buildRoleCastPrompt({
+    injectEnabled: true,
+    useCleanProfile: true,
+    cleanProfile: "纯净设定",
+    roles: parsedAi.roles,
+    claims: { host: { roleId: "r1", roleName: "Seraphina", playerLabel: "房主" } },
+  });
+  assert.ok(castPrompt.includes("Seraphina") && castPrompt.includes("隐瞒森林诅咒") && castPrompt.includes("纯净设定"));
+  assert.equal(drawSpiceOffers(3).length, 3);
+
   // 校验合一根目录结构（同时满足 SillyTavern 原生扩展导入与 Cloudflare 官方网页一键部署）
   const rootManifest = JSON.parse(fs.readFileSync(path.resolve("manifest.json"), "utf8"));
   assert.equal(rootManifest.js, "index.js");
@@ -171,6 +206,12 @@ async function runUnitTests() {
     getSettings: () => ({ maxSyncMessages: 100, prefixTemplate: "【{role}】{text}" }),
   });
   hostEngine.start();
+
+  // 校验 v0.4.0：dryRun / quiet 后台生成绝不能误把 busy 锁成“正在生成回复…”
+  hostEvents.emit(eventTypes.GENERATION_STARTED, "normal", {}, true);
+  assert.equal(hostEngine.busy, false, "dryRun GENERATION_STARTED must NOT lock busy");
+  hostEvents.emit(eventTypes.GENERATION_STARTED, "quiet", {}, false);
+  assert.equal(hostEngine.busy, false, "quiet GENERATION_STARTED must NOT lock busy");
 
   // 模拟 150ms 内连发 25 次流式 token，验证 300ms 节流显著压低帧数
   hostEvents.emit(eventTypes.GENERATION_STARTED);
@@ -648,6 +689,37 @@ async function runLiveRelayTests(baseHttpUrl) {
 
     await hostEngine.clearWhispers(null);
     assert.equal(extensionPrompts.get("st_coop_whisper"), "");
+
+    // 4.10 v0.4.0：Mini-Duo 拆卡选角板同步与搭档端到端认领角色（ROLE_BOARD / ROLE_CLAIM）
+    console.log("  -> 校验 v0.4.0：拆卡角色板与搭档加密认领同步...");
+    await hostEngine.setRoleBoard(
+      {
+        fingerprint: "card_fp_1",
+        analyzedBy: "ai",
+        roles: [
+          { id: "r1", name: "船长", summary: "指挥官", tone: "沉稳", secret: "密令", goal: "查清内鬼" },
+          { id: "r2", name: "大副", summary: "操舵手", tone: "机敏", secret: "见过暗门", goal: "试探船长" },
+        ],
+        claims: { host: { roleId: "r1", roleName: "船长", playerLabel: "船长" } },
+        strippedNotes: "无前端脚本残留",
+        injectEnabled: true,
+        useCleanProfile: false,
+      },
+      true
+    );
+    await waitFor(
+      () => guestEngine.roleBoard && guestEngine.roleBoard.roles?.length === 2,
+      5000,
+      "Guest received E2EE ROLE_BOARD"
+    );
+    await guestEngine.claimRole("r2");
+    await waitFor(
+      () =>
+        hostEngine.roleBoard?.claims?.[guestTransport.peerId]?.roleId === "r2" &&
+        guestEngine.roleBoard?.claims?.[guestTransport.peerId]?.roleId === "r2",
+      5000,
+      "Host & Guest synced ROLE_CLAIM"
+    );
   } finally {
     hostEngine.stop();
     guestEngine.stop();

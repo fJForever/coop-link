@@ -2,6 +2,7 @@
 // 打开脚本即可完整游玩酒馆核心功能：看剧 + 沙盒状态栏 + 切刷/换一段/编辑/删除 + 角色卡海报墙 + 联机合交 + 双人私聊 + 给 AI 递小纸条
 
 import { renderQrSvg } from "./qrcode.js";
+import { DIRECTOR_TASTES, drawSpiceOffers } from "./card-analyzer.js";
 import {
   escapeHtml,
   exportChatToMarkdown,
@@ -9,10 +10,12 @@ import {
   renderStoryMessageHtml,
 } from "./story-renderer.js";
 import { DEFAULT_THEME, DUO_THEMES, THEME_LABELS } from "./ui.js";
-import { relayToHealthUrl } from "./transport.js";
+import { isLocalRelayUrl, relayToHealthUrl, relayToHttpBaseUrl } from "./transport.js";
 
 const THEATER_ID = "st-coop-theater";
 const RECENT_WINDOW = 30;
+const OFFICIAL_CF_DEPLOY_URL =
+  "https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2FfJForever%2Fcoop-link";
 
 function maskCode(code) {
   if (!code) return "";
@@ -40,12 +43,16 @@ export class TheaterUI {
     this.streamLiveName = "";
     this.unreadPrivateCount = 0;
     this.lastSeenPrivateCount = 0;
-    this.portraitCollapsed = false;
+    this.showBigPortrait = false;
+    this.showAddRole = false;
+    this.showCleanProfile = false;
+    this.spiceOffers = [];
     this.mobileDrawerOpen = false;
 
     this.state = {
       theme: DEFAULT_THEME,
       role: "idle", // idle | host | guest
+      myPeerId: "host",
       mode: "batch",
       busy: false,
       approvalPending: false,
@@ -59,6 +66,7 @@ export class TheaterUI {
       privateChat: [],
       whispers: [],
       whisperSummary: [],
+      roleBoard: null,
       characterMismatch: false,
       hostCharacterName: "",
       localCharacterName: "",
@@ -113,12 +121,12 @@ export class TheaterUI {
     const sheetTitle = this.el.querySelector('[data-th="mobile-sheet-title"]');
     if (sheetTitle) {
       const names = {
-        overview: "🃏 角色卡面",
+        overview: "🃏 拆卡选角",
         cards: "🎭 切换角色卡",
         room: "🔐 联机房间控制",
         chat: "💬 双人加密私聊",
-        whisper: "✉️ 给 AI 递小纸条",
-        settings: "🎨 换肤与中转设置",
+        whisper: "✉️ 导演台（口味 / 加料 / 纸条）",
+        settings: "⚙️ 设置（换肤 / 中转 / 悬浮球）",
       };
       sheetTitle.textContent = names[this.rightPanel] || "场控面板";
     }
@@ -222,6 +230,7 @@ export class TheaterUI {
           </div>
         </div>
         <div class="stc-th-top-r">
+          <button type="button" class="stc-icon-btn" data-th-act="open-settings" title="打开设置页（换肤 / 云端中转 / 悬浮球 / 角色名）">⚙</button>
           <button type="button" class="stc-icon-btn" data-th-act="toggle-dn" title="快切 ☾ 黑夜 / ☀ 奶白">☀</button>
           <button type="button" class="stc-btn soft xs" data-th-act="to-phone" title="缩回可拖拽小手机悬浮窗">📱 小手机</button>
           <button type="button" class="stc-icon-btn" data-th-act="close" title="回到酒馆原界面">×</button>
@@ -252,12 +261,12 @@ export class TheaterUI {
 
         <aside class="stc-th-side-col" data-mobile-sheet="closed">
           <div class="stc-th-tools" data-th="tools">
-            <button type="button" class="stc-tool-chip" data-th-panel="overview">🃏 卡面</button>
+            <button type="button" class="stc-tool-chip" data-th-panel="overview">🃏 拆卡</button>
             <button type="button" class="stc-tool-chip" data-th-panel="cards">🎭 换卡</button>
             <button type="button" class="stc-tool-chip" data-th-panel="room">🔐 联机</button>
             <button type="button" class="stc-tool-chip" data-th-panel="chat">💬 私聊</button>
-            <button type="button" class="stc-tool-chip" data-th-panel="whisper">✉️ 递纸条</button>
-            <button type="button" class="stc-tool-chip" data-th-panel="settings">🎨 换肤</button>
+            <button type="button" class="stc-tool-chip" data-th-panel="whisper">✉️ 导演台</button>
+            <button type="button" class="stc-tool-chip" data-th-panel="settings">⚙️ 设置</button>
           </div>
 
           <div class="stc-th-mobile-sheet-bar">
@@ -290,6 +299,15 @@ export class TheaterUI {
     q('[data-th-act="to-phone"]')?.addEventListener("click", () => {
       this.close();
       this.actions.onSwitchToPhone?.();
+    });
+    q('[data-th-act="open-settings"]')?.addEventListener("click", () => {
+      this.rightPanel = "settings";
+      if (typeof window !== "undefined" && window.innerWidth < 900) {
+        this.mobileDrawerOpen = true;
+      }
+      this.syncMobileDrawer();
+      this.renderToolBar();
+      this.renderRightPanel();
     });
     q('[data-th-act="toggle-dn"]')?.addEventListener("click", () => {
       const next = this.state.theme === "link-night" ? "link-milk" : "link-night";
@@ -597,17 +615,20 @@ export class TheaterUI {
   renderToolBar() {
     if (!this.el) return;
     const whisperCount =
-      this.state.role === "host"
-        ? (this.state.whispers || []).length
-        : (this.state.whisperSummary || []).length;
+      this.state.role === "guest"
+        ? (this.state.whisperSummary || []).length
+        : (this.state.whispers || []).length;
+    const roleCount = Array.isArray(this.state.roleBoard?.roles) ? this.state.roleBoard.roles.length : 0;
 
     this.el.querySelectorAll("[data-th-panel]").forEach((btn) => {
       const p = btn.dataset.thPanel;
       btn.classList.toggle("on", p === this.rightPanel);
-      if (p === "chat") {
+      if (p === "overview") {
+        btn.textContent = roleCount > 0 ? `🃏 拆卡 (${roleCount})` : "🃏 拆卡";
+      } else if (p === "chat") {
         btn.textContent = this.unreadPrivateCount > 0 ? `💬 私聊 (${this.unreadPrivateCount})` : "💬 私聊";
       } else if (p === "whisper") {
-        btn.textContent = whisperCount > 0 ? `✉️ 递纸条 (${whisperCount})` : "✉️ 递纸条";
+        btn.textContent = whisperCount > 0 ? `✉️ 导演台 (${whisperCount})` : "✉️ 导演台";
       }
     });
   }
@@ -642,29 +663,162 @@ export class TheaterUI {
   renderOverviewPanel(wrap) {
     const meta = this.getActiveCharMeta();
     const s = this.state;
-    const isActive = s.role === "host" || s.role === "guest";
+    const isGuest = s.role === "guest";
+    const isActive = s.role === "host" || isGuest;
+    const board = s.roleBoard || {
+      analyzedBy: "",
+      analyzing: false,
+      roles: [],
+      cleanProfile: "",
+      cleanScenario: "",
+      strippedNotes: "",
+      claims: {},
+      injectEnabled: true,
+      useCleanProfile: false,
+    };
+    const roles = Array.isArray(board.roles) ? board.roles : [];
+    const claims = board.claims && typeof board.claims === "object" ? board.claims : {};
+    const mySlot = isGuest ? (s.myPeerId || "") : "host";
+
+    const statusBadge = board.analyzing
+      ? "⏳ AI 拆卡中…"
+      : board.analyzedBy === "ai"
+        ? `🤖 AI 拆卡 · ${roles.length} 位`
+        : roles.length > 0
+          ? `⚡ 极速提取 · ${roles.length} 位`
+          : "待拆卡";
 
     wrap.innerHTML = `
-      <div class="stc-card">
-        <div class="stc-row" style="justify-content:space-between;align-items:center;">
-          <strong style="font-family:var(--stc-serif);font-size:14.5px;">🃏 ${escapeHtml(meta.name)}</strong>
-          <button type="button" class="stc-link-btn" data-ov="toggle-img">${this.portraitCollapsed ? "展开卡面" : "收起卡面"}</button>
+      <div class="stc-card" style="gap:8px;">
+        <div class="stc-card-mini-head">
+          ${
+            meta.avatarUrl
+              ? `<img class="stc-card-mini-av" src="${escapeHtml(meta.avatarUrl)}" alt="${escapeHtml(meta.name)}" onerror="this.style.display='none'"/>`
+              : `<div class="stc-card-mini-av stc-card-mini-init">${escapeHtml(String(meta.name || "?").slice(0, 1))}</div>`
+          }
+          <div class="stc-card-mini-info">
+            <strong style="font-family:var(--stc-serif);font-size:14.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(meta.name)}</strong>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:3px;flex-wrap:wrap;">
+              ${meta.avatarUrl ? `<button type="button" class="stc-link-btn" data-ov="toggle-img">${this.showBigPortrait ? "收起大图" : "看大卡面"}</button>` : ""}
+              ${!isGuest ? `<button type="button" class="stc-link-btn" data-ov="goto-cards">换角色卡</button>` : ""}
+              ${!isGuest ? `<button type="button" class="stc-link-btn" data-ov="new-chat">＋新对话</button>` : ""}
+            </div>
+          </div>
         </div>
         ${
-          !this.portraitCollapsed && meta.avatarUrl
+          this.showBigPortrait && meta.avatarUrl
             ? `<div class="stc-th-portrait"><img src="${escapeHtml(meta.avatarUrl)}" alt="${escapeHtml(meta.name)}" onerror="this.parentElement.style.display='none'"/></div>`
             : ""
         }
+      </div>
+
+      <div class="stc-card" style="gap:8px;">
+        <div class="stc-row" style="justify-content:space-between;align-items:center;">
+          <strong style="font-size:13px;">🃏 拆卡提取角色（Mini-Duo）</strong>
+          <span class="stc-role-stat-pill" data-ai="${board.analyzedBy === "ai" ? "1" : "0"}">${escapeHtml(statusBadge)}</span>
+        </div>
         ${
-          meta.description
-            ? `<p class="stc-lead" style="max-height:92px;overflow:auto;">${escapeHtml(meta.description.slice(0, 260))}${meta.description.length > 260 ? "…" : ""}</p>`
-            : `<p class="stc-lead">已直接接管当前酒馆对话。点上方「🎭 换卡」可浏览角色海报墙，点「🔐 联机」可邀请搭档一起演。</p>`
+          !isGuest
+            ? `<div class="stc-role-actions">
+                <button type="button" class="stc-btn pri xs" data-ov="analyze-ai" ${board.analyzing ? "disabled" : ""} style="flex:1.25;">${board.analyzing ? "⏳ AI 正在拆解卡面与世界书…" : "🤖 AI 深度拆卡提取角色"}</button>
+                <button type="button" class="stc-btn soft xs" data-ov="analyze-quick" ${board.analyzing ? "disabled" : ""}>⚡ 极速</button>
+                <button type="button" class="stc-btn xs" data-ov="toggle-add-role">＋ 加角</button>
+              </div>`
+            : `<div class="stc-guest-tip">房主拆卡后角色列表会端到端同步给你；点下方任意角色即可认领并查看你的专属秘密。</div>`
         }
         ${
-          s.role !== "guest"
-            ? `<div class="stc-grid2">
-                <button type="button" class="stc-btn soft xs" data-ov="goto-cards">切换角色卡</button>
-                <button type="button" class="stc-btn xs" data-ov="new-chat">开启新对话</button>
+          this.showAddRole && !isGuest
+            ? `<div class="stc-role-add-form">
+                <input class="stc-input" data-ov="add-name" type="text" placeholder="角色名（必填）" maxlength="60" />
+                <input class="stc-input" data-ov="add-summary" type="text" placeholder="一句话身份人设摘要" maxlength="200" />
+                <input class="stc-input" data-ov="add-secret" type="text" placeholder="隐藏心事 / 秘密（可选）" maxlength="160" />
+                <input class="stc-input" data-ov="add-goal" type="text" placeholder="本场互动目标（可选）" maxlength="160" />
+                <div class="stc-grid2">
+                  <button type="button" class="stc-btn pri xs" data-ov="save-role">添加角色</button>
+                  <button type="button" class="stc-btn xs" data-ov="cancel-add-role">取消</button>
+                </div>
+              </div>`
+            : ""
+        }
+        ${
+          board.strippedNotes
+            ? `<div class="stc-role-strip-bar">
+                <span>🧹 ${escapeHtml(board.strippedNotes)}</span>
+                ${
+                  board.cleanProfile
+                    ? `<button type="button" class="stc-link-btn" data-ov="toggle-clean">${this.showCleanProfile ? "收起提纯人设" : "看提纯人设"}</button>`
+                    : ""
+                }
+              </div>`
+            : ""
+        }
+        ${
+          this.showCleanProfile && board.cleanProfile
+            ? `<div class="stc-clean-profile">${escapeHtml(board.cleanProfile.slice(0, 1200))}${board.cleanProfile.length > 1200 ? "…" : ""}</div>`
+            : ""
+        }
+
+        <div class="stc-role-list">
+          ${
+            roles.length === 0
+              ? `<div class="stc-lead" style="text-align:center;padding:12px 4px;">点上方「🤖 AI 深度拆卡」自动扫描角色卡与内置世界书，提取所有可扮演角色、性格口吻与隐藏秘密。</div>`
+              : roles
+                  .map((r) => {
+                    const claimEntries = Object.entries(claims).filter(([, c]) => c && c.roleId === r.id);
+                    const mine = Boolean(mySlot && claims[mySlot]?.roleId === r.id);
+                    const aiClaimed = Boolean(claims.ai?.roleId === r.id);
+                    const otherClaimers = claimEntries.filter(([slot]) => slot !== mySlot && slot !== "ai");
+                    const cardCls = `stc-role-card${mine ? " is-mine" : ""}${!mine && otherClaimers.length ? " is-other" : ""}`;
+                    return `
+                      <div class="${cardCls}">
+                        <div class="stc-role-head">
+                          <strong class="stc-role-name">${escapeHtml(r.name)}</strong>
+                          <div class="stc-role-badges">
+                            ${mine ? `<span class="stc-role-badge mine">我演这个</span>` : ""}
+                            ${otherClaimers.map(([, c]) => `<span class="stc-role-badge other">TA · ${escapeHtml(c.playerLabel || "搭档")}</span>`).join("")}
+                            ${aiClaimed ? `<span class="stc-role-badge ai">🤖 AI 主演</span>` : ""}
+                          </div>
+                        </div>
+                        ${r.summary ? `<div class="stc-role-summary">${escapeHtml(r.summary)}</div>` : ""}
+                        ${r.tone ? `<div class="stc-role-tone">口吻：${escapeHtml(r.tone)}</div>` : ""}
+                        <div class="stc-role-btns">
+                          <button type="button" class="stc-btn ${mine ? "soft" : "pri"} xs" data-role-claim="${escapeHtml(r.id)}">${mine ? "取消认领" : "✓ 我演这个"}</button>
+                          ${
+                            !isGuest
+                              ? `<button type="button" class="stc-btn ${aiClaimed ? "soft" : ""} xs" data-role-ai="${escapeHtml(r.id)}">${aiClaimed ? "取消 AI 主演" : "🤖 让 AI 演"}</button>`
+                              : ""
+                          }
+                        </div>
+                        ${
+                          mine && (r.secret || r.goal)
+                            ? `<div class="stc-role-secret">
+                                <div class="stc-role-secret-ttl">🔒 你的专属信封（仅你可见）</div>
+                                ${r.secret ? `<div><b>秘密：</b>${escapeHtml(r.secret)}</div>` : ""}
+                                ${r.goal ? `<div><b>目标：</b>${escapeHtml(r.goal)}</div>` : ""}
+                              </div>`
+                            : ""
+                        }
+                      </div>`;
+                  })
+                  .join("")
+          }
+        </div>
+
+        ${
+          !isGuest && roles.length > 0
+            ? `<div style="display:flex;flex-direction:column;gap:5px;margin-top:2px;">
+                <button type="button" class="stc-tick" data-ov-tick="injectEnabled" aria-pressed="${board.injectEnabled !== false}">
+                  <span class="stc-tick-box"></span>
+                  <span>将选角分工与角色秘密静默注入酒馆 AI</span>
+                </button>
+                ${
+                  board.cleanProfile
+                    ? `<button type="button" class="stc-tick" data-ov-tick="useCleanProfile" aria-pressed="${Boolean(board.useCleanProfile)}">
+                        <span class="stc-tick-box"></span>
+                        <span>附带去代码提纯人设（减少前端噪声）</span>
+                      </button>`
+                    : ""
+                }
               </div>`
             : ""
         }
@@ -686,30 +840,76 @@ export class TheaterUI {
                   .join("")}
               </div>
             </div>`
-          : `<div class="stc-card">
-              <div style="font-weight:800;font-size:13px;">双人 / 多人实时加密联机</div>
-              <p class="stc-lead">支持双酒馆满血同步状态栏，也支持发一条手机伴侣页链接让搭档免装酒馆直接加入！</p>
-              <button type="button" class="stc-btn pri" data-ov="goto-room">打开联机开房 / 入房 →</button>
+          : `<div class="stc-card" style="gap:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:12.5px;">🔐 双人实时加密联机</strong>
+                <button type="button" class="stc-link-btn" data-ov="goto-room">去开房 / 入房 →</button>
+              </div>
+              <p class="stc-lead">开房后搭档扫二维码免装酒馆即可直接加入，一起认领上面拆出的角色分演同一幕！</p>
             </div>`
       }
     `;
 
     wrap.querySelector('[data-ov="toggle-img"]')?.addEventListener("click", () => {
-      this.portraitCollapsed = !this.portraitCollapsed;
+      this.showBigPortrait = !this.showBigPortrait;
       this.renderOverviewPanel(wrap);
     });
     wrap.querySelector('[data-ov="goto-cards"]')?.addEventListener("click", () => {
       this.rightPanel = "cards";
+      this.syncMobileDrawer();
       this.renderToolBar();
       this.renderRightPanel();
     });
     wrap.querySelector('[data-ov="goto-room"]')?.addEventListener("click", () => {
       this.rightPanel = "room";
+      this.syncMobileDrawer();
       this.renderToolBar();
       this.renderRightPanel();
     });
     wrap.querySelector('[data-ov="new-chat"]')?.addEventListener("click", () => {
       this.actions.onNewChat?.();
+    });
+    wrap.querySelector('[data-ov="analyze-ai"]')?.addEventListener("click", () => {
+      this.actions.onAnalyzeCard?.("ai");
+    });
+    wrap.querySelector('[data-ov="analyze-quick"]')?.addEventListener("click", () => {
+      this.actions.onAnalyzeCard?.("quick");
+    });
+    wrap.querySelector('[data-ov="toggle-add-role"]')?.addEventListener("click", () => {
+      this.showAddRole = !this.showAddRole;
+      this.renderOverviewPanel(wrap);
+    });
+    wrap.querySelector('[data-ov="cancel-add-role"]')?.addEventListener("click", () => {
+      this.showAddRole = false;
+      this.renderOverviewPanel(wrap);
+    });
+    wrap.querySelector('[data-ov="save-role"]')?.addEventListener("click", () => {
+      const name = wrap.querySelector('[data-ov="add-name"]')?.value?.trim() || "";
+      if (!name) return;
+      this.showAddRole = false;
+      this.actions.onAddManualRole?.({
+        name,
+        summary: wrap.querySelector('[data-ov="add-summary"]')?.value?.trim() || "",
+        secret: wrap.querySelector('[data-ov="add-secret"]')?.value?.trim() || "",
+        goal: wrap.querySelector('[data-ov="add-goal"]')?.value?.trim() || "",
+      });
+    });
+    wrap.querySelector('[data-ov="toggle-clean"]')?.addEventListener("click", () => {
+      this.showCleanProfile = !this.showCleanProfile;
+      this.renderOverviewPanel(wrap);
+    });
+    wrap.querySelectorAll("[data-role-claim]").forEach((btn) => {
+      btn.addEventListener("click", () => this.actions.onClaimRole?.(btn.dataset.roleClaim, "me"));
+    });
+    wrap.querySelectorAll("[data-role-ai]").forEach((btn) => {
+      btn.addEventListener("click", () => this.actions.onClaimRole?.(btn.dataset.roleAi, "ai"));
+    });
+    wrap.querySelectorAll("[data-ov-tick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const field = btn.dataset.ovTick;
+        const nextVal = btn.getAttribute("aria-pressed") !== "true";
+        this.actions.onToggleRoleInject?.(field, nextVal);
+      });
     });
   }
 
@@ -1005,48 +1205,99 @@ export class TheaterUI {
 
   renderWhisperPanel(wrap) {
     const s = this.state;
-    const isHost = s.role === "host";
     const isGuest = s.role === "guest";
-    const isActive = isHost || isGuest;
-    const items = isHost ? s.whispers || [] : s.whisperSummary || [];
+    const canManage = !isGuest;
+    const items = canManage ? s.whispers || [] : s.whisperSummary || [];
 
     wrap.innerHTML = `
-      <div class="stc-card" style="gap:9px;">
-        <strong style="font-size:13px;">✉️ 给 AI 递隐藏小纸条（Prompt 静默注入）</strong>
-        <p class="stc-lead">悄悄给 AI 塞一条导演暗线指令（不出现在聊天正文里）。勾选「仅下轮」会在 AI 回复完后自动销毁！</p>
+      <div class="stc-card" style="gap:8px;">
+        <div class="stc-row" style="justify-content:space-between;align-items:center;">
+          <strong style="font-size:13px;">🎯 下一段口味（单轮微调）</strong>
+          <span style="font-size:10.5px;color:var(--stc-sub);">点即塞进下轮 Prompt</span>
+        </div>
+        <div class="stc-taste-chips">
+          ${DIRECTOR_TASTES.map(
+            (t) => `<button type="button" class="stc-taste-btn" data-wh-taste="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`
+          ).join("")}
+        </div>
+      </div>
+
+      <div class="stc-card" style="gap:8px;">
+        <div class="stc-row" style="justify-content:space-between;align-items:center;">
+          <strong style="font-size:13px;">🌶️ 私密加料抽卡（3 选 1）</strong>
+          <button type="button" class="stc-btn soft xs" data-wh="draw-spice">${this.spiceOffers.length > 0 ? "🔄 换 3 张" : "🎲 抽 3 张加料卡"}</button>
+        </div>
         ${
-          !isActive
-            ? `<p class="stc-lead">进入联机房间后，双方都可以给房主端 AI 递小纸条。</p>`
-            : `<textarea class="stc-input" data-wh="input" rows="3" maxlength="600" placeholder="例如：让 NPC 突然发现门外有人偷听，但不要直接点破…"></textarea>
-              <div class="stc-row" style="justify-content:space-between;align-items:center;">
-                <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--stc-sub);cursor:pointer;">
-                  <input type="checkbox" data-wh="sticky" /> 持续生效（不自动清空）
-                </label>
-                <button type="button" class="stc-btn pri xs" data-wh="send">加密递纸条</button>
-              </div>
-              <div class="stc-sep">当前待注入纸条 (${items.length})</div>
-              ${
-                items.length === 0
-                  ? `<div class="stc-lead">暂无待注入的隐藏纸条。</div>`
-                  : `<div style="display:flex;flex-direction:column;gap:6px;">
-                      ${items
-                        .map(
-                          (w) => `
-                          <div class="stc-batch-item" style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
-                            <div>
-                              <b>${escapeHtml(w.fromName)}</b> · <span>${w.sticky ? "持续" : "仅下轮"}</span>
-                              ${isHost && w.text ? `<div style="margin-top:2px;">${escapeHtml(w.text)}</div>` : `<div style="color:var(--stc-sub);">（已加密送达房主，下一轮 AI 静默生效）</div>`}
-                            </div>
-                            ${isHost ? `<button type="button" class="stc-kick-btn" data-wh-del="${escapeHtml(w.id)}" title="移除">×</button>` : ""}
-                          </div>`
-                        )
-                        .join("")}
-                      ${isHost ? `<button type="button" class="stc-btn danger xs" data-wh="clear-all">清空全部小纸条</button>` : ""}
+          this.spiceOffers.length === 0
+            ? `<p class="stc-lead">给下一幕悄悄加点意外、玩法或反转；单人与联机均可用，选中后不进聊天记录、直接暗中交给 AI 演绎。</p>`
+            : `<div class="stc-spice-list">
+                ${this.spiceOffers
+                  .map(
+                    (c, idx) => `
+                    <button type="button" class="stc-spice-card" data-wh-spice="${idx}">
+                      <span class="stc-spice-kind">${escapeHtml(c.kind)}</span>
+                      <span class="stc-spice-txt">${escapeHtml(c.text)}</span>
+                    </button>`
+                  )
+                  .join("")}
+              </div>`
+        }
+      </div>
+
+      <div class="stc-card" style="gap:8px;">
+        <strong style="font-size:13px;">✉️ 自定义给 AI 递隐藏纸条</strong>
+        <p class="stc-lead">静默注入下一轮 AI Prompt（不出现在正文）。默认「仅下轮」，AI 回复完自动销毁。</p>
+        <textarea class="stc-input" data-wh="input" rows="2" maxlength="600" placeholder="例如：让 NPC 突然发现门外有人偷听，但先不动声色…"></textarea>
+        <div class="stc-row" style="justify-content:space-between;align-items:center;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--stc-sub);cursor:pointer;">
+            <input type="checkbox" data-wh="sticky" /> 持续生效
+          </label>
+          <button type="button" class="stc-btn pri xs" data-wh="send">${isGuest ? "加密递给房主 AI" : "静默注入 AI"}</button>
+        </div>
+        <div class="stc-sep">当前待注入指令 (${items.length})</div>
+        ${
+          items.length === 0
+            ? `<div class="stc-lead">暂无待注入的导演指令。</div>`
+            : `<div style="display:flex;flex-direction:column;gap:6px;">
+                ${items
+                  .map(
+                    (w) => `
+                    <div class="stc-batch-item" style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+                      <div>
+                        <b>${escapeHtml(w.fromName)}</b> · <span>${w.sticky ? "持续" : "仅下轮"}</span>
+                        ${canManage && w.text ? `<div style="margin-top:2px;">${escapeHtml(w.text)}</div>` : `<div style="color:var(--stc-sub);">（已加密送达房主，下一轮 AI 静默生效）</div>`}
+                      </div>
+                      ${canManage ? `<button type="button" class="stc-kick-btn" data-wh-del="${escapeHtml(w.id)}" title="移除">×</button>` : ""}
                     </div>`
-              }`
+                  )
+                  .join("")}
+                ${canManage ? `<button type="button" class="stc-btn danger xs" data-wh="clear-all">清空全部指令</button>` : ""}
+              </div>`
         }
       </div>
     `;
+
+    wrap.querySelectorAll("[data-wh-taste]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const t = DIRECTOR_TASTES.find((item) => item.id === btn.dataset.whTaste);
+        if (!t) return;
+        this.actions.onSendWhisper?.(`[下一段口味·${t.label}] ${t.prompt}`, false);
+      });
+    });
+    wrap.querySelector('[data-wh="draw-spice"]')?.addEventListener("click", () => {
+      this.spiceOffers = drawSpiceOffers(3);
+      this.renderWhisperPanel(wrap);
+    });
+    wrap.querySelectorAll("[data-wh-spice]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number.parseInt(btn.dataset.whSpice, 10);
+        const picked = this.spiceOffers[idx];
+        if (!picked) return;
+        this.spiceOffers = [];
+        this.actions.onSendWhisper?.(`[私密加料·${picked.kind}] ${picked.text}`, false);
+        this.renderWhisperPanel(wrap);
+      });
+    });
 
     const whInput = wrap.querySelector('[data-wh="input"]');
     const whSticky = wrap.querySelector('[data-wh="sticky"]');
@@ -1069,10 +1320,28 @@ export class TheaterUI {
     const settings = this.getSettings?.() || {};
     const isLinkNight = s.theme === "link-night";
     const isLinkMilk = s.theme === "link-milk";
+    const orbStyle = settings.orbStyle === "clapper" ? "clapper" : "ball";
+    const relayUrl = settings.relayUrl || "ws://127.0.0.1:8787";
+    const localMode = isLocalRelayUrl(relayUrl);
+    let httpPreview = "";
+    try {
+      httpPreview = relayToHttpBaseUrl(relayUrl);
+    } catch {
+      httpPreview = "";
+    }
 
     wrap.innerHTML = `
+      <div class="stc-card" style="gap:7px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:13px;">⚙️ 剧场与酒馆设置</strong>
+          <span style="font-size:10.5px;color:var(--stc-sub);">直连当前酒馆 API</span>
+        </div>
+        <p class="stc-lead">COOP LINK 直接复用 SillyTavern 当前已配好的 API、预设与世界书，无需重复填 Key；如需修改模型/预设可一键回酒馆原界面：</p>
+        <button type="button" class="stc-btn soft xs" data-st="back-st">← 返回酒馆原生界面（调 API / 预设 / 世界书）</button>
+      </div>
+
       <div class="stc-card" style="gap:9px;">
-        <span class="stc-lbl">LINK 家族系列主题（默认黑夜）</span>
+        <span class="stc-lbl">🎨 主题皮肤</span>
         <div class="stc-tp-group ${isLinkNight || isLinkMilk ? "on" : ""}">
           <div class="stc-tp-mode">
             <button type="button" class="stc-tp-seg ${isLinkNight ? "on" : ""}" data-st-theme="link-night">☾ 黑夜（梅紫）</button>
@@ -1080,7 +1349,6 @@ export class TheaterUI {
           </div>
         </div>
 
-        <span class="stc-lbl">Mini-Duo 片场配色</span>
         <div class="stc-themes">
           ${DUO_THEMES.map(
             ([id, label, colors, isWide]) => `
@@ -1092,39 +1360,73 @@ export class TheaterUI {
         </div>
 
         <div>
-          <label class="stc-lbl">☁️ 中转服务器地址（本地 8787 或 Cloudflare 域名）</label>
+          <span class="stc-lbl">🫧 悬浮球形态（回到酒馆原界面时）</span>
+          <div class="stc-tp-mode">
+            <button type="button" class="stc-tp-seg ${orbStyle === "ball" ? "on" : ""}" data-st-orb="ball">⚪ 球状悬浮球</button>
+            <button type="button" class="stc-tp-seg ${orbStyle === "clapper" ? "on" : ""}" data-st-orb="clapper">🎬 导演卡</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stc-cf-card">
+        <div class="stc-cf-head">
+          <strong>☁️ 公网联机中转（Cloudflare）</strong>
+          <span class="stc-cf-pill" data-cloud="${localMode ? "0" : "1"}">${localMode ? "本地调试" : "公网就绪"}</span>
+        </div>
+        <div class="stc-preset-row">
+          <button type="button" class="stc-preset-btn ${localMode ? "on" : ""}" data-st-preset="local">🏠 本地 8787</button>
+          <button type="button" class="stc-preset-btn ${!localMode ? "on" : ""}" data-st-preset="cloud">☁️ 公网中转</button>
+        </div>
+        <div>
           <div class="stc-row">
-            <input class="stc-input stc-mono" data-st="relay" type="text" value="${escapeHtml(settings.relayUrl || "ws://127.0.0.1:8787")}" placeholder="coop.你的域名.com 或 wss://..." />
+            <input class="stc-input stc-mono" data-st="relay" type="text" value="${escapeHtml(relayUrl)}" placeholder="https://xxx.workers.dev 或 coop.你的域名.com" />
             <button type="button" class="stc-btn pri xs" data-st="ping">⚡ 体检</button>
           </div>
-          ${
-            s.diagnostics
-              ? `<div class="stc-diag-grid" style="margin-top:6px;">
-                  <span class="stc-diag-pill" data-ok="${s.diagnostics.httpOk ? "1" : "0"}">${s.diagnostics.httpOk ? "✓" : "×"} HTTP${s.diagnostics.latencyMs != null ? ` ${s.diagnostics.latencyMs}ms` : ""}</span>
-                  <span class="stc-diag-pill" data-ok="${s.diagnostics.wsOk ? "1" : "0"}">${s.diagnostics.wsOk ? "✓" : "×"} WSS${s.diagnostics.wsMs != null ? ` ${s.diagnostics.wsMs}ms` : ""}</span>
-                  <span class="stc-diag-pill" data-ok="${s.diagnostics.companionOk ? "1" : "0"}">${s.diagnostics.companionOk ? "✓" : "×"} 伴侣页</span>
-                  <span class="stc-diag-pill" data-ok="${s.diagnostics.e2eeOk ? "1" : "0"}">${s.diagnostics.e2eeOk ? "✓" : "×"} E2EE</span>
-                </div>`
-              : ""
-          }
-          ${s.healthMessage ? `<div class="stc-hint" data-ok="${s.healthOk === true ? "1" : s.healthOk === false ? "0" : ""}">${escapeHtml(s.healthMessage)}</div>` : ""}
+          ${httpPreview ? `<div class="stc-cf-sub">伴侣页地址：${escapeHtml(httpPreview)}</div>` : ""}
         </div>
+        ${
+          s.diagnostics
+            ? `<div class="stc-diag-grid">
+                <span class="stc-diag-pill" data-ok="${s.diagnostics.httpOk ? "1" : "0"}">${s.diagnostics.httpOk ? "✓" : "×"} HTTP${s.diagnostics.latencyMs != null ? ` ${s.diagnostics.latencyMs}ms` : ""}</span>
+                <span class="stc-diag-pill" data-ok="${s.diagnostics.wsOk ? "1" : "0"}">${s.diagnostics.wsOk ? "✓" : "×"} WSS${s.diagnostics.wsMs != null ? ` ${s.diagnostics.wsMs}ms` : ""}</span>
+                <span class="stc-diag-pill" data-ok="${s.diagnostics.companionOk ? "1" : "0"}">${s.diagnostics.companionOk ? "✓" : "×"} 伴侣页</span>
+                <span class="stc-diag-pill" data-ok="${s.diagnostics.e2eeOk ? "1" : "0"}">${s.diagnostics.e2eeOk ? "✓" : "×"} E2EE</span>
+              </div>`
+            : ""
+        }
+        ${s.healthMessage ? `<div class="stc-hint" data-ok="${s.healthOk === true ? "1" : s.healthOk === false ? "0" : ""}">${escapeHtml(s.healthMessage)}</div>` : ""}
+        <a class="stc-btn soft xs" href="${OFFICIAL_CF_DEPLOY_URL}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">☁️ 免费一键部署我的 Cloudflare 中转</a>
+        <div class="stc-lead" style="font-size:11px;">仅房主需要 1 个免费 Cloudflare + 1 个免费 GitHub 账号（不用建仓库），搭档零账号免装直连。</div>
+      </div>
 
+      <div class="stc-card" style="gap:8px;">
         <div class="stc-grid2">
           <div>
             <label class="stc-lbl">扮演角色名</label>
-            <input class="stc-input" data-st="role" type="text" value="${escapeHtml(settings.roleName || "")}" placeholder="读酒馆人设" />
+            <input class="stc-input" data-st="role" type="text" value="${escapeHtml(settings.roleName || "")}" placeholder="认领角色后自动填" />
           </div>
           <div>
             <label class="stc-lbl">前缀模板</label>
             <input class="stc-input" data-st="tpl" type="text" value="${escapeHtml(settings.prefixTemplate || "【{role}】{text}")}" />
           </div>
         </div>
+        <div class="stc-tpl-chips">
+          ${["【{role}】{text}", "({role}) {text}", "{role}：{text}", "{text}"]
+            .map((tpl) => `<button type="button" class="stc-tpl-chip" data-st-tpl="${escapeHtml(tpl)}">${escapeHtml(tpl)}</button>`)
+            .join("")}
+        </div>
       </div>
     `;
 
+    wrap.querySelector('[data-st="back-st"]')?.addEventListener("click", () => this.close());
     wrap.querySelectorAll("[data-st-theme]").forEach((btn) => {
       btn.addEventListener("click", () => this.actions.onSetTheme?.(btn.dataset.stTheme));
+    });
+    wrap.querySelectorAll("[data-st-orb]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.actions.onApplyOrbStyle?.(btn.dataset.stOrb);
+        this.renderSettingsPanel(wrap);
+      });
     });
 
     const saveInline = () => {
@@ -1134,7 +1436,40 @@ export class TheaterUI {
         prefixTemplate: wrap.querySelector('[data-st="tpl"]')?.value || "【{role}】{text}",
       });
     };
-    wrap.querySelector('[data-st="relay"]')?.addEventListener("change", saveInline);
+
+    wrap.querySelectorAll("[data-st-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.stPreset;
+        const relayInput = wrap.querySelector('[data-st="relay"]');
+        if (kind === "local") {
+          if (relayInput) relayInput.value = "ws://127.0.0.1:8787";
+          saveInline();
+          this.renderSettingsPanel(wrap);
+        } else {
+          const savedCloud = settings.cloudRelayUrl || "";
+          if (savedCloud && relayInput) {
+            relayInput.value = savedCloud;
+            saveInline();
+            this.renderSettingsPanel(wrap);
+          } else {
+            relayInput?.focus();
+          }
+        }
+      });
+    });
+
+    wrap.querySelectorAll("[data-st-tpl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tplInput = wrap.querySelector('[data-st="tpl"]');
+        if (tplInput) tplInput.value = btn.dataset.stTpl;
+        saveInline();
+      });
+    });
+
+    wrap.querySelector('[data-st="relay"]')?.addEventListener("change", () => {
+      saveInline();
+      this.renderSettingsPanel(wrap);
+    });
     wrap.querySelector('[data-st="role"]')?.addEventListener("change", saveInline);
     wrap.querySelector('[data-st="tpl"]')?.addEventListener("change", saveInline);
     wrap.querySelector('[data-st="ping"]')?.addEventListener("click", () => {

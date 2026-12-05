@@ -20,10 +20,33 @@ import { HostEngine } from "./src/host-engine.js";
 import { GuestEngine } from "./src/guest-engine.js";
 import { CoopUI, DEFAULT_THEME, THEME_LABELS } from "./src/ui.js";
 import { TheaterUI } from "./src/theater-ui.js";
+import {
+  analyzeCardWithST,
+  buildRoleCastPrompt,
+  extractActiveCharacterPayload,
+  getCachedCardAnalysis,
+  getCardFingerprint,
+  quickExtractRolesFromCard,
+  saveCachedCardAnalysis,
+} from "./src/card-analyzer.js";
 
 const EXTENSION_KEY = "st-coop";
 const LOCAL_STORAGE_KEY = "st_coop_settings_v1";
 const PEER_SESSION_KEY = "st_coop_peer_ids_v1";
+const ROLE_PROMPT_KEY = "st_coop_roles";
+const SOLO_WHISPER_PROMPT_KEY = "st_coop_whisper";
+
+function isSTActuallyGenerating() {
+  if (typeof document === "undefined") return false;
+  const stopBtn = document.getElementById("mes_stop");
+  if (!stopBtn) return false;
+  try {
+    const cs = window.getComputedStyle(stopBtn);
+    return cs.display !== "none" && cs.visibility !== "hidden";
+  } catch {
+    return false;
+  }
+}
 
 const DEFAULT_SETTINGS = Object.freeze({
   relayUrl: "ws://127.0.0.1:8787",
@@ -120,6 +143,19 @@ class STCoopController {
     this.transport = null;
     this.engine = null;
     this.inviteCode = "";
+    this.soloWhispers = [];
+    this.roleBoard = {
+      fingerprint: "",
+      analyzedBy: "",
+      analyzing: false,
+      roles: [],
+      cleanProfile: "",
+      cleanScenario: "",
+      strippedNotes: "",
+      claims: {},
+      injectEnabled: true,
+      useCleanProfile: false,
+    };
 
     this.ui = new CoopUI({
       onSettingsChanged: (patch) => {
@@ -140,7 +176,14 @@ class STCoopController {
         });
         if (patch.theme) this.theater.setTheme(patch.theme);
       },
-      onOpenTheater: (panel) => this.theater.open(panel),
+      onOpenTheater: (panel) => {
+        this.syncRoleBoardForCurrentCard();
+        this.theater.updateState({
+          busy: this.role === "guest" ? this.theater.state.busy : isSTActuallyGenerating(),
+          ...(this.role === "idle" ? { whispers: this.soloWhispers.slice() } : {}),
+        });
+        this.theater.open(panel);
+      },
       onTestRelay: (url) => this.testRelayHealth(url),
       onCreateRoom: () => this.createRoom(),
       onJoinRoom: (code) => this.joinRoom(code),
@@ -160,8 +203,22 @@ class STCoopController {
         onSwitchToPhone: () => this.ui.setPhoneView("open"),
         onSetTheme: (themeId) => this.ui.setTheme(themeId),
         onSettingsChanged: (patch) => {
-          this.settings = saveSettings({ ...this.settings, ...patch });
+          const next = { ...this.settings, ...patch };
+          if (typeof patch.relayUrl === "string" && patch.relayUrl.trim()) {
+            try {
+              const norm = normalizeRelayBaseUrl(patch.relayUrl);
+              next.relayUrl = norm;
+              if (!isLocalRelayUrl(norm)) next.cloudRelayUrl = norm;
+            } catch {
+              // keep user draft until corrected
+            }
+          }
+          this.settings = saveSettings(next);
           this.ui.syncSettingsToInputs(this.settings);
+          this.ui.updateState({
+            relayUrl: this.settings.relayUrl,
+            cloudRelayUrl: this.settings.cloudRelayUrl,
+          });
         },
         onTestRelay: (url) => this.testRelayHealth(url),
         onCreateRoom: () => this.createRoom(),
@@ -182,6 +239,11 @@ class STCoopController {
         onSendPrivateChat: (text) => this.sendPrivateChat(text),
         onSendWhisper: (text, sticky) => this.sendWhisper(text, sticky),
         onClearWhispers: (id) => this.clearWhispers(id),
+        onAnalyzeCard: (mode) => this.handleAnalyzeCard(mode),
+        onClaimRole: (roleId, targetSlot) => this.handleClaimRole(roleId, targetSlot),
+        onAddManualRole: (roleObj) => this.handleAddManualRole(roleObj),
+        onToggleRoleInject: (field, val) => this.handleToggleRoleInject(field, val),
+        onApplyOrbStyle: (style) => this.ui.setOrbStyle(style),
         onTheaterSend: (text) => this.handleTheaterSend(text),
         onStopGeneration: () => this.handleTheaterStop(),
         onRegenerate: () => this.handleTheaterRegenerate(),
@@ -232,12 +294,14 @@ class STCoopController {
       }
     };
 
-    es.on(et.GENERATION_STARTED, () => {
+    es.on(et.GENERATION_STARTED, (type, _options, dryRun) => {
+      if (dryRun || type === "quiet" || type === "impersonate") return;
       this.theater.updateState({ busy: true });
     });
     es.on(et.GENERATION_ENDED, () => {
       this.theater.clearLiveStream();
       this.theater.updateState({ busy: false });
+      this.consumeSoloOnceWhispers();
       setTimeout(() => refresh(true), 120);
     });
     es.on(et.GENERATION_STOPPED, () => {
@@ -256,7 +320,14 @@ class STCoopController {
     es.on(et.MESSAGE_EDITED, () => refresh(false));
     es.on(et.MESSAGE_DELETED, () => refresh(false));
     es.on(et.MESSAGE_SWIPED, () => setTimeout(() => refresh(false), 160));
-    es.on(et.CHAT_CHANGED, () => setTimeout(() => refresh(true), 180));
+    es.on(et.CHAT_CHANGED, () => {
+      this.theater.clearLiveStream();
+      this.theater.updateState({ busy: false });
+      setTimeout(() => {
+        this.syncRoleBoardForCurrentCard();
+        refresh(true);
+      }, 180);
+    });
 
     window.addEventListener("st-coop:synced", () => refresh(true));
   }
@@ -273,6 +344,13 @@ class STCoopController {
 
       if (action === "theater" || action === "full" || action === "play") {
         this.ui.setPhoneView("orb");
+        if (!this.theater.isOpen) {
+          this.syncRoleBoardForCurrentCard();
+          this.theater.updateState({
+            busy: this.role === "guest" ? this.theater.state.busy : isSTActuallyGenerating(),
+            ...(this.role === "idle" ? { whispers: this.soloWhispers.slice() } : {}),
+          });
+        }
         this.theater.toggle();
       } else if (action === "open" || action === "show") {
         this.ui.setPhoneView("open");
@@ -416,6 +494,10 @@ class STCoopController {
         notify: notifyUser,
         onPoke: () => this.ui.shakeAttention(),
         onStateChange: (state) => {
+          if (state.roleBoard) {
+            this.roleBoard = { ...this.roleBoard, ...state.roleBoard, analyzing: this.roleBoard.analyzing };
+            this.applyRolePromptToST();
+          }
           const patch = {
             role: "host",
             mode: state.mode,
@@ -427,6 +509,8 @@ class STCoopController {
             pendingGuests: state.pendingGuests,
             privateChat: state.privateChat,
             whispers: state.whispers,
+            roleBoard: this.roleBoard,
+            myPeerId: "host",
           };
           this.ui.updateState(patch);
           this.theater.updateState({ ...patch, inviteCode });
@@ -453,6 +537,8 @@ class STCoopController {
       this.theater.updateState(initHostPatch);
 
       hostEngine.start();
+      this.syncRoleBoardForCurrentCard();
+      hostEngine.setRoleBoard(this.roleBoard, false);
       transport.connect();
       notifyUser("success", "加密房间已创建，复制邀请码发给搭档即可联机！");
     } catch (err) {
@@ -516,6 +602,8 @@ class STCoopController {
             myDraft: state.myDraft,
             privateChat: state.privateChat,
             whisperSummary: state.whisperSummary,
+            roleBoard: state.roleBoard,
+            myPeerId: transport.peerId,
           };
           this.ui.updateState(patch);
           this.theater.updateState({ ...patch, inviteCode });
@@ -673,16 +761,237 @@ class STCoopController {
   async sendWhisper(text, sticky) {
     if (this.role === "host" && this.engine) {
       await this.engine.addWhisperNote(text, sticky);
-      notifyUser("success", "隐藏小纸条已注入房主 Prompt，下一轮自动生效。");
+      notifyUser("success", "隐藏指令已注入房主 Prompt，下一轮自动生效。");
     } else if (this.role === "guest" && this.engine) {
       await this.engine.sendWhisperNote(text, sticky);
+    } else {
+      const ctx = getSTContext();
+      const item = {
+        id: `wh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        fromName: this.settings.roleName || ctx?.name1 || "我",
+        text: String(text || "").trim().slice(0, 600),
+        sticky: Boolean(sticky),
+        ts: Date.now(),
+      };
+      if (!item.text) return;
+      this.soloWhispers.push(item);
+      this.applySoloWhispersToST();
+      this.theater.updateState({ whispers: this.soloWhispers.slice() });
+      notifyUser("success", "已静默注入酒馆下一轮 Prompt！");
     }
   }
 
   async clearWhispers(id) {
     if (this.role === "host" && this.engine) {
       await this.engine.clearWhispers(id);
+    } else if (this.role === "idle") {
+      this.soloWhispers = id ? this.soloWhispers.filter((w) => w.id !== id) : [];
+      this.applySoloWhispersToST();
+      this.theater.updateState({ whispers: this.soloWhispers.slice() });
     }
+  }
+
+  applySoloWhispersToST() {
+    const ctx = getSTContext();
+    if (!ctx || typeof ctx.setExtensionPrompt !== "function") return;
+    if (this.soloWhispers.length === 0) {
+      try { ctx.setExtensionPrompt(SOLO_WHISPER_PROMPT_KEY, "", 1, 1); } catch {}
+      return;
+    }
+    const lines = this.soloWhispers.map((w) => `- [${w.fromName}的导演指令] ${w.text}`).join("\n");
+    const prompt = `[OOC 隐藏导演指令（自然融入接下来的剧情，不要直接复述或点破指令本身）]\n${lines}`;
+    try { ctx.setExtensionPrompt(SOLO_WHISPER_PROMPT_KEY, prompt, 1, 1, false, 0); } catch {}
+  }
+
+  consumeSoloOnceWhispers() {
+    if (this.role !== "idle") return;
+    if (!this.soloWhispers.some((w) => !w.sticky)) return;
+    this.soloWhispers = this.soloWhispers.filter((w) => w.sticky);
+    this.applySoloWhispersToST();
+    this.theater.updateState({ whispers: this.soloWhispers.slice() });
+  }
+
+  // ───────── Mini-Duo 拆卡提取角色 + 自由认领 + 静默注入酒馆 AI ─────────
+
+  syncRoleBoardForCurrentCard() {
+    if (this.role === "guest") return;
+    const ctx = getSTContext();
+    const fp = getCardFingerprint(ctx);
+    if (!fp) return;
+    if (this.roleBoard.fingerprint === fp && this.roleBoard.roles.length > 0) {
+      this.theater.updateState({ roleBoard: this.roleBoard, myPeerId: "host" });
+      return;
+    }
+    const cached = getCachedCardAnalysis(fp);
+    if (cached) {
+      this.roleBoard = {
+        fingerprint: fp,
+        analyzedBy: cached.analyzedBy || "quick",
+        analyzing: false,
+        roles: cached.roles || [],
+        cleanProfile: cached.cleanProfile || "",
+        cleanScenario: cached.cleanScenario || "",
+        strippedNotes: cached.strippedNotes || "",
+        claims: {},
+        injectEnabled: this.roleBoard.injectEnabled !== false,
+        useCleanProfile: Boolean(this.roleBoard.useCleanProfile),
+      };
+    } else {
+      const card = extractActiveCharacterPayload(ctx);
+      const quick = card ? quickExtractRolesFromCard(card) : null;
+      this.roleBoard = {
+        fingerprint: fp,
+        analyzedBy: quick?.roles?.length ? "quick" : "",
+        analyzing: false,
+        roles: quick?.roles || [],
+        cleanProfile: quick?.cleanProfile || "",
+        cleanScenario: quick?.cleanScenario || "",
+        strippedNotes: quick?.strippedNotes || "",
+        claims: {},
+        injectEnabled: this.roleBoard.injectEnabled !== false,
+        useCleanProfile: Boolean(this.roleBoard.useCleanProfile),
+      };
+    }
+    this.applyRolePromptToST();
+    this.pushRoleBoardUpdate();
+  }
+
+  applyRolePromptToST() {
+    if (this.role === "guest") return;
+    const ctx = getSTContext();
+    if (!ctx || typeof ctx.setExtensionPrompt !== "function") return;
+    const prompt = buildRoleCastPrompt(this.roleBoard);
+    try {
+      ctx.setExtensionPrompt(ROLE_PROMPT_KEY, prompt, 1, 2, false, 0);
+    } catch {
+      // ignore
+    }
+  }
+
+  pushRoleBoardUpdate() {
+    this.theater.updateState({ roleBoard: { ...this.roleBoard }, myPeerId: "host" });
+    if (this.role === "host" && this.engine) {
+      this.engine.setRoleBoard(this.roleBoard, true);
+    }
+  }
+
+  async handleAnalyzeCard(mode = "ai") {
+    if (this.role === "guest") {
+      notifyUser("warning", "拆卡提取角色由房主端统一执行并自动同步给你。");
+      return;
+    }
+    const ctx = getSTContext();
+    const card = extractActiveCharacterPayload(ctx);
+    if (!card) {
+      notifyUser("warning", "请先在「换卡」里选中一张酒馆角色卡。");
+      return;
+    }
+
+    if (mode === "quick") {
+      const quick = quickExtractRolesFromCard(card);
+      saveCachedCardAnalysis(card.fingerprint, quick);
+      this.roleBoard = {
+        ...this.roleBoard,
+        fingerprint: card.fingerprint,
+        ...quick,
+        analyzing: false,
+        claims: {},
+      };
+      this.applyRolePromptToST();
+      this.pushRoleBoardUpdate();
+      notifyUser("success", `已极速提取 ${quick.roles.length} 位可扮演角色！`);
+      return;
+    }
+
+    this.roleBoard = { ...this.roleBoard, analyzing: true };
+    this.theater.updateState({ roleBoard: { ...this.roleBoard } });
+    notifyUser("info", `正在调用酒馆当前 AI 深度拆解「${card.name}」与内置世界书，请稍候…`);
+
+    try {
+      const analyzed = await analyzeCardWithST(ctx);
+      saveCachedCardAnalysis(card.fingerprint, analyzed);
+      this.roleBoard = {
+        ...this.roleBoard,
+        fingerprint: card.fingerprint,
+        ...analyzed,
+        analyzing: false,
+        claims: {},
+      };
+      this.applyRolePromptToST();
+      this.pushRoleBoardUpdate();
+      notifyUser("success", `AI 拆卡完成！共提取 ${analyzed.roles.length} 位角色（已缓存，下次秒开）。`);
+    } catch (err) {
+      this.roleBoard = { ...this.roleBoard, analyzing: false };
+      this.theater.updateState({ roleBoard: { ...this.roleBoard } });
+      notifyUser("error", `AI 拆卡失败：${err?.message || err}`);
+    }
+  }
+
+  async handleClaimRole(roleId, targetSlot = "me") {
+    const board = this.role === "guest" ? this.engine?.roleBoard : this.roleBoard;
+    const role = board?.roles?.find((r) => r.id === roleId) || null;
+
+    if (this.role === "guest" && this.engine) {
+      await this.engine.claimRole(role ? role.id : "");
+      if (role) {
+        this.settings = saveSettings({ ...this.settings, roleName: role.name });
+        this.ui.syncSettingsToInputs(this.settings);
+        notifyUser("success", `已认领「${role.name}」，发台词将自动带角色名前缀！`);
+      }
+      return;
+    }
+
+    const slot = targetSlot === "ai" ? "ai" : "host";
+    const claims = { ...(this.roleBoard.claims || {}) };
+    if (!role || claims[slot]?.roleId === role.id) {
+      delete claims[slot];
+    } else {
+      const ctx = getSTContext();
+      const label = slot === "ai" ? "AI" : (this.settings.nickname || ctx?.name1 || "房主");
+      claims[slot] = { roleId: role.id, roleName: role.name, playerLabel: label };
+      if (slot === "host") {
+        this.settings = saveSettings({ ...this.settings, roleName: role.name });
+        this.ui.syncSettingsToInputs(this.settings);
+        notifyUser("success", `已认领「${role.name}」，角色秘密与扮演分工已静默注入酒馆 AI！`);
+      } else {
+        notifyUser("info", `已指定 AI 重点扮演「${role.name}」。`);
+      }
+    }
+    this.roleBoard = { ...this.roleBoard, claims };
+    this.applyRolePromptToST();
+    this.pushRoleBoardUpdate();
+  }
+
+  handleAddManualRole(roleObj) {
+    if (this.role === "guest") return;
+    const name = String(roleObj?.name || "").trim().slice(0, 60);
+    if (!name) return;
+    const nextRole = {
+      id: `rm_${Date.now().toString(36)}`,
+      name,
+      summary: String(roleObj?.summary || "自定义添加的可扮演角色。").trim().slice(0, 200),
+      tone: String(roleObj?.tone || "由扮演者自由发挥").trim().slice(0, 120),
+      secret: String(roleObj?.secret || "").trim().slice(0, 160),
+      goal: String(roleObj?.goal || "").trim().slice(0, 160),
+    };
+    const nextRoles = [...(this.roleBoard.roles || []), nextRole];
+    this.roleBoard = { ...this.roleBoard, roles: nextRoles };
+    if (this.roleBoard.fingerprint) {
+      saveCachedCardAnalysis(this.roleBoard.fingerprint, this.roleBoard);
+    }
+    this.pushRoleBoardUpdate();
+    notifyUser("success", `已新增可扮演角色「${name}」。`);
+  }
+
+  handleToggleRoleInject(field, value) {
+    if (this.role === "guest") return;
+    if (field === "injectEnabled") {
+      this.roleBoard = { ...this.roleBoard, injectEnabled: Boolean(value) };
+    } else if (field === "useCleanProfile") {
+      this.roleBoard = { ...this.roleBoard, useCleanProfile: Boolean(value) };
+    }
+    this.applyRolePromptToST();
+    this.pushRoleBoardUpdate();
   }
 
   // ───────── 剧场全游玩操控桥接（单人 / 房主 / 搭档统一入口） ─────────

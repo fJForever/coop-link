@@ -1676,6 +1676,8 @@
 #st-coop-theater {
   position: fixed;
   inset: 0;
+  height: 100vh;
+  height: 100dvh;
   z-index: 10010;
   background-color: var(--stc-bg);
   background-image: var(--stc-bg-image);
@@ -1757,9 +1759,10 @@
   width: 100%;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(330px, 410px);
+  grid-template-columns: minmax(0, 1.52fr) minmax(340px, 420px);
+  grid-template-rows: minmax(0, 1fr);
   gap: 14px;
-  padding: 12px 16px;
+  padding: 10px 16px 12px;
   overflow: hidden;
 }
 .stc-th-mobile-sheet-bar {
@@ -1804,7 +1807,18 @@
   }
   .stc-th-side-col {
     flex: none;
+    height: auto;
+    max-height: none;
     gap: 7px;
+  }
+  .stc-th-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .stc-th-tools::-webkit-scrollbar {
+    display: none;
   }
   .stc-th-side-col[data-mobile-sheet="closed"] .stc-th-panel-wrap,
   .stc-th-side-col[data-mobile-sheet="closed"] .stc-th-mobile-sheet-bar {
@@ -2034,27 +2048,34 @@
 .stc-th-side-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  height: 100%;
+  max-height: 100%;
   min-height: 0;
   overflow: hidden;
 }
 .stc-th-tools {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  overflow: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.stc-th-tools::-webkit-scrollbar {
+  display: none;
 }
 .stc-tool-chip {
   flex: none;
   white-space: nowrap;
-  min-height: 32px;
-  padding: 4px 10px;
+  min-height: 29px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1.5px solid var(--stc-line);
   background: var(--stc-surface);
   color: var(--stc-sub);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.14s;
@@ -2071,40 +2092,79 @@
 }
 
 .stc-th-panel-wrap {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 1 0%;
+  min-height: 80px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   padding-right: 2px;
 }
 
-/* 角色卡面 & 海报墙 (Mini-Duo) */
+/* 角色卡面 & 海报墙 (Mini-Duo，强隔离酒馆全局 button 样式防压扁) */
+.stc-card-mini-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.stc-card-mini-av {
+  width: 44px;
+  height: 54px;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: top center;
+  border: 1.5px solid var(--stc-line-strong);
+  background: var(--stc-surface2);
+  flex: none;
+  display: block;
+}
+.stc-card-mini-init {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--stc-serif);
+  font-weight: 900;
+  font-size: 18px;
+  color: var(--stc-sub);
+}
+.stc-card-mini-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .stc-th-portrait {
   border-radius: 12px;
   overflow: hidden;
   border: 1.5px solid var(--stc-line-strong);
-  max-height: 220px;
+  max-height: 210px;
 }
 .stc-th-portrait img {
   display: block;
   width: 100%;
-  max-height: 220px;
+  max-height: 210px;
   object-fit: cover;
   object-position: top center;
 }
-.stc-poster-wall {
+#st-coop-theater .stc-poster-wall {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 136px;
   gap: 8px;
-  max-height: 300px;
+  max-height: 360px;
   overflow-y: auto;
-  padding-top: 4px;
+  padding: 4px 2px 4px 0;
 }
-.stc-poster-card {
+#st-coop-theater .stc-poster-card {
   position: relative;
-  padding: 0;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  height: 136px !important;
+  min-height: 136px !important;
+  margin: 0 !important;
+  padding: 0 !important;
   border: 1.5px solid var(--stc-line);
   border-radius: 12px;
   overflow: hidden;
@@ -2113,45 +2173,267 @@
   text-align: left;
   transition: transform 0.14s, border-color 0.14s;
 }
-.stc-poster-card:hover {
+#st-coop-theater .stc-poster-card:hover {
   transform: translateY(-2px);
   border-color: var(--stc-accent);
 }
-.stc-poster-card.is-cur {
+#st-coop-theater .stc-poster-card.is-cur {
   border: 2px solid var(--stc-accent);
   box-shadow: 0 0 12px var(--stc-accent-glow);
 }
-.stc-poster-media {
+#st-coop-theater .stc-poster-media {
   position: relative;
-  aspect-ratio: 3 / 4;
-  width: 100%;
+  flex: none !important;
+  width: 100% !important;
+  height: 108px !important;
+  min-height: 108px !important;
   background: var(--stc-surface2);
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
 }
-.stc-poster-media img {
+#st-coop-theater .stc-poster-media img {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
   object-fit: cover;
   object-position: top center;
 }
-.stc-poster-init {
+#st-coop-theater .stc-poster-init {
   font-family: var(--stc-serif);
   font-weight: 900;
   font-size: 24px;
   color: var(--stc-sub);
 }
-.stc-poster-title {
-  padding: 5px 6px;
+#st-coop-theater .stc-poster-title {
+  flex: none !important;
+  height: 26px !important;
+  line-height: 26px !important;
+  padding: 0 6px;
   font-size: 11px;
   font-weight: 700;
   color: var(--stc-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Mini-Duo 拆卡选角卡片 & 私密信封 & 导演台口味/加料抽卡 */
+.stc-role-stat-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: var(--stc-surface2);
+  border: 1px solid var(--stc-line);
+  color: var(--stc-sub);
+  white-space: nowrap;
+}
+.stc-role-stat-pill[data-ai="1"] {
+  background: var(--stc-accent-soft);
+  border-color: var(--stc-accent);
+  color: var(--stc-accent);
+}
+.stc-role-actions {
+  display: flex;
+  gap: 5px;
+  align-items: stretch;
+}
+.stc-role-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 11px;
+  background: var(--stc-surface2);
+  border: 1px dashed var(--stc-line-strong);
+}
+.stc-role-strip-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--stc-sub);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--stc-surface2);
+}
+.stc-clean-profile {
+  max-height: 140px;
+  overflow-y: auto;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: var(--stc-bg);
+  border: 1px solid var(--stc-line);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--stc-sub);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.stc-role-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stc-role-card {
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--stc-line);
+  background: var(--stc-surface2);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.14s, background 0.14s;
+}
+.stc-role-card.is-mine {
+  border-color: var(--stc-accent);
+  background: var(--stc-accent-soft);
+}
+.stc-role-card.is-other {
+  border-color: var(--stc-accent2);
+}
+.stc-role-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.stc-role-name {
+  font-family: var(--stc-serif);
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--stc-ink);
+}
+.stc-role-badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.stc-role-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.stc-role-badge.mine {
+  background: var(--stc-accent-btn);
+  color: var(--stc-accent-ink);
+}
+.stc-role-badge.other {
+  background: rgba(109, 158, 192, 0.22);
+  border: 1px solid rgba(109, 158, 192, 0.55);
+  color: var(--stc-ink);
+}
+.stc-role-badge.ai {
+  background: var(--stc-surface);
+  border: 1px solid var(--stc-line-strong);
+  color: var(--stc-sub);
+}
+.stc-role-summary {
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--stc-ink);
+}
+.stc-role-tone {
+  font-size: 11px;
+  color: var(--stc-sub);
+}
+.stc-role-btns {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+.stc-role-secret {
+  margin-top: 4px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px dashed var(--stc-accent);
+  background: var(--stc-surface);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--stc-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stc-role-secret-ttl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--stc-accent);
+}
+.stc-taste-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.stc-taste-btn {
+  min-height: 30px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  border: 1.5px solid var(--stc-line);
+  background: var(--stc-surface2);
+  color: var(--stc-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.stc-taste-btn:hover {
+  border-color: var(--stc-accent);
+  background: var(--stc-accent-soft);
+  color: var(--stc-accent);
+}
+.stc-spice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stc-spice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1.5px solid var(--stc-line);
+  background: var(--stc-surface2);
+  color: var(--stc-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s, transform 0.12s, background 0.14s;
+}
+.stc-spice-card:hover {
+  border-color: var(--stc-accent);
+  background: var(--stc-accent-soft);
+  transform: translateY(-1px);
+}
+.stc-spice-kind {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--stc-accent-btn);
+  color: var(--stc-accent-ink);
+}
+.stc-spice-txt {
+  font-size: 12px;
+  line-height: 1.46;
+}
+[data-st-coop-theme="impasto"] .stc-role-card,
+[data-st-coop-theme="impasto"] .stc-spice-card,
+[data-st-coop-theme="impasto"] .stc-taste-btn {
+  background: linear-gradient(180deg, #fffdf9 0%, #fff4e6 100%);
+  border-color: #e1be9e;
+}
+[data-st-coop-theme="impasto"] .stc-role-card.is-mine {
+  border-color: #c95424;
+  background: linear-gradient(180deg, #fff6eb 0%, #fce3cd 100%);
 }
 
 /* 双人加密私聊气泡 (Mini-Duo) */
@@ -2207,14 +2489,14 @@
 /* 右下角发言区 */
 .stc-th-foot {
   flex: none;
-  padding: 10px 12px;
-  border-radius: 16px;
+  padding: 9px 11px;
+  border-radius: 15px;
   background: var(--stc-surface);
   border: 1.5px solid var(--stc-line-strong);
   box-shadow: var(--stc-card-shadow);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .stc-th-foot-status {
   display: flex;
@@ -2235,16 +2517,16 @@
 }
 .stc-th-textarea {
   width: 100%;
-  min-height: 68px;
-  max-height: 160px;
-  padding: 9px 11px;
-  border-radius: 12px;
+  min-height: 54px;
+  max-height: 120px;
+  padding: 8px 10px;
+  border-radius: 11px;
   border: 1.5px solid var(--stc-line-strong);
   background: var(--stc-input);
   color: var(--stc-ink);
   font-family: var(--stc-sans);
   font-size: 13.5px;
-  line-height: 1.5;
+  line-height: 1.48;
   resize: vertical;
   outline: none;
 }

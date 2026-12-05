@@ -40,7 +40,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: "st-coop-relay",
-        version: "0.3.0",
+        version: "0.4.0",
         mode: "zero-knowledge-e2ee-relay",
         companion: Boolean(env.ASSETS),
       });

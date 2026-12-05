@@ -41,6 +41,7 @@ export class GuestEngine {
     this.batchQueue = [];
     this.privateChat = [];
     this.whisperSummary = [];
+    this.roleBoard = null;
     this.hostCharacterProfile = null;
     this.helloSentForHostId = null;
     this.lastPokeSentAt = 0;
@@ -83,6 +84,7 @@ export class GuestEngine {
     this.batchQueue = [];
     this.privateChat = [];
     this.whisperSummary = [];
+    this.roleBoard = null;
     this.hostCharacterProfile = null;
     this.emitState();
   }
@@ -110,6 +112,7 @@ export class GuestEngine {
       myDraft: this.getMyDraft(),
       privateChat: this.privateChat.slice(),
       whisperSummary: this.whisperSummary.slice(),
+      roleBoard: this.roleBoard,
       hostCharacterProfile: this.hostCharacterProfile,
     });
   }
@@ -317,6 +320,21 @@ export class GuestEngine {
     return true;
   }
 
+  async claimRole(roleId) {
+    if (!this.active || !this.hostPeerId || this.approvalPending) {
+      this.notify("warning", "尚未接入房主，无法认领角色。");
+      return false;
+    }
+    const ctx = this.getContext?.();
+    const settings = this.getSettings?.() || {};
+    const playerLabel = (settings.nickname || ctx?.name1 || "搭档").trim() || "搭档";
+    await this.transport.sendEncrypted(
+      makePayload(MSG_KIND.ROLE_CLAIM, { roleId: roleId || "", playerLabel }, this.lastRev),
+      this.hostPeerId
+    );
+    return true;
+  }
+
   // ───────── 收包分发 ─────────
 
   async handleIncomingPayload(payload, fromPeerId) {
@@ -347,7 +365,13 @@ export class GuestEngine {
         this.batchQueue = Array.isArray(payload.batchQueue) ? payload.batchQueue : [];
         if (Array.isArray(payload.privateChat)) this.privateChat = payload.privateChat.slice(-80);
         if (Array.isArray(payload.whisperSummary)) this.whisperSummary = payload.whisperSummary;
+        if (payload.roleBoard !== undefined) this.roleBoard = payload.roleBoard;
         this.checkCharacterConsistency();
+        this.emitState();
+        return;
+
+      case MSG_KIND.ROLE_BOARD:
+        this.roleBoard = payload.roleBoard || null;
         this.emitState();
         return;
 

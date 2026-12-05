@@ -727,12 +727,12 @@
 
           <aside class="th-side-col">
             <div class="th-tools">
-              <button type="button" class="tool-chip on" data-side-panel="overview">🃏 卡面</button>
+              <button type="button" class="tool-chip on" data-side-panel="overview">🃏 拆卡</button>
               <button type="button" class="tool-chip" data-side-panel="cards">🎭 换卡</button>
               <button type="button" class="tool-chip" data-side-panel="room">🔐 联机</button>
               <button type="button" class="tool-chip" data-side-panel="chat" id="th-tab-chat">💬 私聊</button>
-              <button type="button" class="tool-chip" data-side-panel="whisper" id="th-tab-whisper">✉️ 递纸条</button>
-              <button type="button" class="tool-chip" data-side-panel="settings">🎨 换肤</button>
+              <button type="button" class="tool-chip" data-side-panel="whisper" id="th-tab-whisper">✉️ 导演台</button>
+              <button type="button" class="tool-chip" data-side-panel="settings">⚙️ 设置</button>
             </div>
             <div id="th-right-panel" class="th-panel-wrap"></div>
             <div class="card" style="gap:7px;">
@@ -802,12 +802,12 @@
               <!-- 手机底部 Dock：工具胶囊条 + 可收起抽屉 + 紧凑输入框 -->
               <div class="m-th-dock">
                 <div class="th-tools" id="m-tools">
-                  <button type="button" class="tool-chip" data-m-panel="overview">🃏 卡面</button>
+                  <button type="button" class="tool-chip" data-m-panel="overview">🃏 拆卡</button>
                   <button type="button" class="tool-chip" data-m-panel="cards">🎭 换卡</button>
                   <button type="button" class="tool-chip" data-m-panel="room">🔐 联机</button>
                   <button type="button" class="tool-chip" data-m-panel="chat" id="m-tab-chat">💬 私聊</button>
-                  <button type="button" class="tool-chip" data-m-panel="whisper" id="m-tab-whisper">✉️ 纸条</button>
-                  <button type="button" class="tool-chip" data-m-panel="settings">🎨 换肤</button>
+                  <button type="button" class="tool-chip" data-m-panel="whisper" id="m-tab-whisper">✉️ 导演台</button>
+                  <button type="button" class="tool-chip" data-m-panel="settings">⚙️ 设置</button>
                 </div>
 
                 <div id="m-sheet-wrap" class="hidden">
@@ -924,13 +924,19 @@
     ];
 
     const PANEL_NAMES = {
-      overview: "🃏 角色卡面",
+      overview: "🃏 拆卡选角",
       cards: "🎭 切换角色卡",
       room: "🔐 联机房间",
       chat: "💬 双人私聊",
-      whisper: "✉️ 递小纸条",
-      settings: "🎨 七套主题",
+      whisper: "✉️ 导演台（口味 / 加料 / 纸条）",
+      settings: "⚙️ 完整设置",
     };
+
+    const DEMO_SPICES = [
+      { kind: "意外", text: "门外突然传来急促的敲门声，两个人不得不瞬间屏住呼吸。" },
+      { kind: "玩法", text: "临时立下规矩：接下来三个问题必须说真话，否则受一点小惩罚。" },
+      { kind: "破功", text: "一向冷静的角色不小心说漏了真心话，耳尖微微发烫。" },
+    ];
 
     const state = {
       secFilter: "all",
@@ -974,6 +980,12 @@
       whispers: [
         { id: "w1", fromName: "大副", sticky: false, text: "让门口突然响起急促的敲门声，但先别揭晓是谁。" },
       ],
+      extractedRoles: [
+        { id: "r1", name: "船长", summary: "沉着果断的夜航指挥官，掌控全场线索。", tone: "冷静笃定，偶尔带点坏笑", secret: "手里藏着一份从未公开的航线密令。", goal: "试探大副究竟知不知道密令的存在。" },
+        { id: "r2", name: "大副", summary: "熟悉船舱暗道与信号的搭档，观察力敏锐。", tone: "机警利落，爱反将一军", secret: "其实昨晚已经偷偷看过甲板底舱的封印。", goal: "在不暴露身份的前提下逼对方亮出底牌。" },
+      ],
+      myRoleId: "r1",
+      spiceOffers: [],
       chat: [
         {
           is_user: false,
@@ -1291,14 +1303,23 @@
         wrap.innerHTML = `
           <div class="card">
             <div class="row-between"><strong style="font-family:var(--serif);font-size:14.5px;">🃏 ${esc(card.name)}</strong><button type="button" class="link-btn" data-p="cards">海报墙换卡 →</button></div>
-            <div style="height:86px;border-radius:11px;background:${card.color};display:grid;place-items:center;color:#fff;font-family:var(--serif);font-weight:900;font-size:21px;">${esc(card.name)}</div>
-            <p class="lead">${esc(card.desc)}</p>
-          </div>
-          <div class="card">
-            <div class="row-between" style="font-size:11.5px;color:var(--sub);"><span>在场成员（${state.mode === "batch" ? "双人合交" : "轮流"}）</span><button type="button" class="link-btn" data-p="room">房间管理 →</button></div>
-            <div class="members">${state.members.map((m) => `<span class="m-chip ${m.role === "host" ? "host" : ""}">[${m.role === "host" ? "房主" : "搭档"}] ${esc(m.name)}</span>`).join("")}</div>
+            <div class="row" style="gap:6px;">
+              <button type="button" class="btn pri xs" data-ov="ai" style="flex:1;">🤖 AI 深度拆卡提取角色</button>
+              <button type="button" class="btn soft xs" data-p="room">🔐 联机</button>
+            </div>
+            ${state.extractedRoles.map((r) => {
+              const mine = state.myRoleId === r.id;
+              return `
+                <div class="batch-item" style="display:flex;flex-direction:column;gap:4px;border-color:${mine ? "var(--accent)" : "var(--line)"};">
+                  <div class="row-between"><b>${esc(r.name)}</b><button type="button" class="btn ${mine ? "soft" : "pri"} xs" data-claim="${r.id}">${mine ? "✓ 我演这个" : "认领"}</button></div>
+                  <div class="lead">${esc(r.summary)}</div>
+                  ${mine ? `<div style="margin-top:3px;padding:6px 8px;border-radius:8px;border:1px dashed var(--accent);font-size:11px;"><b>🔒 你的专属秘密：</b>${esc(r.secret)}<br/><b>🎯 本场目标：</b>${esc(r.goal)}</div>` : ""}
+                </div>`;
+            }).join("")}
           </div>`;
         wrap.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => onJumpPanel(b.dataset.p)));
+        wrap.querySelector('[data-ov="ai"]')?.addEventListener("click", () => toast("已调用酒馆当前 AI 深度拆卡并缓存（静默注入选角分工）"));
+        wrap.querySelectorAll("[data-claim]").forEach((b) => b.addEventListener("click", () => { state.myRoleId = b.dataset.claim; render(); toast("已认领角色并展开专属秘密信封！"); }));
       } else if (panel === "cards") {
         wrap.innerHTML = `
           <div class="card">
@@ -1379,14 +1400,31 @@
       } else if (panel === "whisper") {
         wrap.innerHTML = `
           <div class="card">
-            <b style="font-size:12.5px;">✉️ 给 AI 递隐藏小纸条</b>
-            <textarea class="textarea" rows="2" data-wh-in placeholder="输入隐藏导演指令…"></textarea>
+            <b style="font-size:12.5px;">🎯 下一段口味（单轮微调）</b>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
+              ${["慢一点", "多点对白", "温柔点", "再坏一点"].map((t) => `<button type="button" class="btn xs" data-wh-taste="${t}">${t}</button>`).join("")}
+            </div>
+            <div class="row-between" style="margin-top:4px;"><b style="font-size:12.5px;">🌶️ 私密加料抽卡</b><button type="button" class="btn soft xs" data-wh-draw>🎲 抽 3 张</button></div>
+            ${state.spiceOffers.map((sp, i) => `<button type="button" class="batch-item" style="text-align:left;cursor:pointer;" data-wh-sp="${i}"><b>[${sp.kind}]</b> ${esc(sp.text)}</button>`).join("")}
+            <b style="font-size:12.5px;margin-top:4px;">✉️ 自定义给 AI 递隐藏纸条</b>
+            <textarea class="textarea" rows="2" data-wh-in placeholder="单人 & 联机通用：输入隐藏导演指令…"></textarea>
             <div class="row-between">
               <label style="font-size:11px;color:var(--sub);display:inline-flex;gap:4px;align-items:center;"><input data-wh-st type="checkbox"/> 持续生效</label>
-              <button type="button" class="btn pri xs" data-wh-go>加密递纸条</button>
+              <button type="button" class="btn pri xs" data-wh-go>静默注入 AI</button>
             </div>
-            ${state.whispers.map((w) => `<div class="batch-item row-between"><div><b>${esc(w.fromName)}</b> · ${w.sticky ? "持续" : "仅下轮"}<div>${isHost ? esc(w.text) : "（已加密送达房主）"}</div></div>${isHost ? `<button type="button" class="kick-x" data-wdel="${w.id}">×</button>` : ""}</div>`).join("") || `<div class="lead">暂无小纸条</div>`}
+            ${state.whispers.map((w) => `<div class="batch-item row-between"><div><b>${esc(w.fromName)}</b> · ${w.sticky ? "持续" : "仅下轮"}<div>${isHost ? esc(w.text) : "（已加密送达房主）"}</div></div>${isHost ? `<button type="button" class="kick-x" data-wdel="${w.id}">×</button>` : ""}</div>`).join("") || `<div class="lead">暂无待注入指令</div>`}
           </div>`;
+        wrap.querySelectorAll("[data-wh-taste]").forEach((b) => b.addEventListener("click", () => {
+          state.whispers.push({ id: "w_" + Date.now(), fromName: "导演口味", sticky: false, text: `[下一段口味·${b.dataset.whTaste}]` });
+          render(); toast(`已注入口味：${b.dataset.whTaste}`);
+        }));
+        wrap.querySelector("[data-wh-draw]")?.addEventListener("click", () => { state.spiceOffers = DEMO_SPICES.slice(); render(); });
+        wrap.querySelectorAll("[data-wh-sp]").forEach((b) => b.addEventListener("click", () => {
+          const sp = state.spiceOffers[Number(b.dataset.whSp)];
+          state.spiceOffers = [];
+          if (sp) state.whispers.push({ id: "w_" + Date.now(), fromName: "私密加料", sticky: false, text: `[${sp.kind}] ${sp.text}` });
+          render(); toast("私密加料已悄悄塞给下一轮 AI！");
+        }));
         wrap.querySelector("[data-wh-go]")?.addEventListener("click", () => {
           const txt = wrap.querySelector("[data-wh-in]")?.value.trim();
           if (!txt) return;
@@ -1397,14 +1435,22 @@
       } else if (panel === "settings") {
         wrap.innerHTML = `
           <div class="card">
-            <b style="font-size:12.5px;">🎨 七套主题随心换</b>
+            <b style="font-size:12.5px;">⚙️ 剧场设置（直连当前酒馆 API）</b>
+            <p class="lead">模型、预设、世界书直接复用 SillyTavern 原生设置，点右上 × 随时返回调整。</p>
+            <b style="font-size:12px;">🎨 七套主题</b>
             <div class="themes">${THEMES.map(([id, label, sw, wide]) => `
               <button type="button" class="theme-btn ${wide ? "wide" : ""}" data-pick-th="${id}" aria-pressed="${id === state.theme}">
                 <span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span>${esc(label)}</span>
               </button>`).join("")}
             </div>
+            <b style="font-size:12px;margin-top:4px;">🫧 悬浮球形态</b>
+            <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+              <button type="button" data-pick-orb="ball" class="${state.orbStyle === "ball" ? "on" : ""}">⚪ 球状</button>
+              <button type="button" data-pick-orb="clapper" class="${state.orbStyle === "clapper" ? "on" : ""}">🎬 导演卡</button>
+            </div>
           </div>`;
         wrap.querySelectorAll("[data-pick-th]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.pickTh)));
+        wrap.querySelectorAll("[data-pick-orb]").forEach((b) => b.addEventListener("click", () => { state.orbStyle = b.dataset.pickOrb; render(); }));
       }
     }
 
@@ -1524,7 +1570,7 @@
       $("th-toggle-html").classList.toggle("on", state.renderHtml);
       $("th-dn-btn").textContent = state.theme === "link-night" ? "☀" : "☾";
       $("th-tab-chat").textContent = `💬 私聊 (${state.privateChat.length})`;
-      $("th-tab-whisper").textContent = `✉️ 递纸条 (${state.whispers.length})`;
+      $("th-tab-whisper").textContent = `✉️ 导演台 (${state.whispers.length})`;
       document.querySelectorAll("[data-side-panel]").forEach((b) => b.classList.toggle("on", b.dataset.sidePanel === state.sidePanel));
 
       const showBatch = isActive && state.mode === "batch" && state.batchQueue.length > 0;
@@ -1546,7 +1592,7 @@
       $("m-th-sub").textContent = `${!isActive ? "单人直连" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人`} · ${state.mode === "batch" ? "合交" : "轮流"}`;
       $("m-th-dn").textContent = state.theme === "link-night" ? "☀" : "☾";
       $("m-tab-chat").textContent = `💬 私聊(${state.privateChat.length})`;
-      $("m-tab-whisper").textContent = `✉️ 纸条(${state.whispers.length})`;
+      $("m-tab-whisper").textContent = `✉️ 导演台(${state.whispers.length})`;
       document.querySelectorAll("[data-m-panel]").forEach((b) => b.classList.toggle("on", state.mobileDrawerOpen && b.dataset.mPanel === state.mobilePanel));
       $("m-sheet-wrap").classList.toggle("hidden", !state.mobileDrawerOpen);
       $("m-sheet-title").textContent = PANEL_NAMES[state.mobilePanel] || "场控抽屉";
