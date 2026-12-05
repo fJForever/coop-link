@@ -80,7 +80,8 @@ https://github.com/fJForever/coop-link
 
 ## 在小手机里完成 Cloudflare 公网联机（仅房主需点一次，搭档免部署！）
 
-> 别人**不需要自己建 GitHub 仓库**、不需要写任何代码！Cloudflare 官方会自动把本公开模板克隆一份私有副本到房主自己账号下并免费托管（消耗房主自己的免费额度，互不干扰）。**搭档完全不需要注册 Cloudflare 或 GitHub**。
+> **房主准备**：只需 **1 个免费的 Cloudflare 账号 + 1 个免费的 GitHub 账号**（仅用于授权一键部署，**不需要自己建仓库、不需要写代码**；Cloudflare 会自动克隆一份私有副本到房主自己账号下并消耗房主自己的免费额度，互不干扰）。  
+> **搭档准备**：**什么都不用注册、不用部署**，点房主发来的伴侣页链接即可直接联机！
 
 1. 房主打开小手机 **「设置」→「☁️ Cloudflare 公网联机中心」→ 展开「🚀 还没中转？点这里 30 秒免费部署」**；
 2. 点击 **「☁️ 一键免费部署到 Cloudflare」**（或直接点：[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/fJForever/coop-link)）；

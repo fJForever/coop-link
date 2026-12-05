@@ -482,8 +482,9 @@ export class CoopUI {
               <summary>🚀 还没中转？点这里 30 秒免费部署（仅房主需一次）</summary>
               <div class="stc-wizard-body">
                 <div class="stc-wiz-step">
-                  <b>① 一键免费部署（不用自己建仓库，搭档免部署）</b>
-                  <p class="stc-lead">点下方按钮后只需 3 步：① 点「新建 GitHub 连接」授权（默认全选即可）→ ② 勾「创建专用 Git 存储库」→ ③ 其余全保持默认直接点蓝色「部署」。约 30 秒出现 https://st-coop-relay.xxxx.workers.dev 网址，复制粘回上方点「⚡ 体检」即可！</p>
+                  <b>① 一键免费部署（仅房主需一次，搭档免注册/免部署）</b>
+                  <p class="stc-lead"><b>房主需提前准备：</b>1 个免费 Cloudflare 账号 + 1 个免费 GitHub 账号（仅用于点一下授权，<b>不需要自己建仓库或写代码</b>）。</p>
+                  <p class="stc-lead">点下方按钮后照做 3 步：① 点「新建 GitHub 连接」授权（默认全选即可）→ ② 勾「创建专用 Git 存储库」→ ③ 其余全保持默认直接点蓝色「部署」。约 30 秒出现 https://st-coop-relay.xxxx.workers.dev 网址，复制粘回上方点「⚡ 体检」即可！</p>
                   <button id="stc-cf-web-deploy" class="stc-btn pri xs" type="button">☁️ 一键免费部署到 Cloudflare</button>
                 </div>
 
