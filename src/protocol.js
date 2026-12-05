@@ -108,10 +108,23 @@ export function getActiveCharacterProfile(ctx) {
   const raw = Array.isArray(ctx?.characters) && charId !== undefined ? ctx.characters[charId] : null;
   const avatarFile = raw && typeof raw.avatar === "string" ? raw.avatar : "";
   const description = raw && typeof raw.description === "string" ? raw.description.slice(0, 600) : "";
+  const rawRegex = raw?.data?.extensions?.regex_scripts || raw?.extensions?.regex_scripts || [];
+  const regexScripts = Array.isArray(rawRegex)
+    ? rawRegex
+        .filter((rx) => rx && !rx.disabled && !rx.promptOnly && rx.findRegex)
+        .slice(0, 30)
+        .map((rx) => ({
+          findRegex: String(rx.findRegex || ""),
+          replaceString: String(rx.replaceString ?? ""),
+          trimStrings: Array.isArray(rx.trimStrings) ? rx.trimStrings.map((t) => String(t)) : [],
+          placement: Array.isArray(rx.placement) ? rx.placement : [],
+        }))
+    : [];
   return {
     name,
     avatarUrl: avatarFile ? `/characters/${encodeURIComponent(avatarFile)}` : "",
     description,
+    regexScripts,
   };
 }
 

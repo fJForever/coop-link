@@ -317,7 +317,7 @@
     }
 
     /* ═══════════════════════════════════════════════════════════════════
-       展示区 ①：悬浮球双形态对比（🫧 球状 vs 🎬 导演卡状）+ 简洁小手机
+       展示区 ①：悬浮球双形态对比（🫧 球状 vs 🎬 导演卡状）+ 简洁场控小窗
        ═══════════════════════════════════════════════════════════════════ */
     .orb-compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     @media (max-width: 760px) { .orb-compare-grid { grid-template-columns: 1fr; } }
@@ -380,7 +380,7 @@
       box-shadow: var(--card-shadow); pointer-events: none;
     }
 
-    /* 简洁启动器小手机 */
+    /* 简洁启动器场控小窗 */
     .mini-phone {
       position: absolute; right: 20px; top: 16px; z-index: 35; width: 324px; max-width: calc(100% - 24px);
       border-radius: 26px; background-color: var(--bg); background-image: var(--bg-image);
@@ -413,7 +413,7 @@
     .tick[aria-pressed="true"] .tick-box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
     .tick[aria-pressed="true"] .tick-box::after { content: "✓"; font-weight: 900; }
 
-    /* ☁️ 小手机内 Cloudflare 公网联机中心样式 */
+    /* ☁️ 场控小窗内 Cloudflare 公网联机中心样式 */
     .cf-card { padding: 10px; border-radius: 14px; background: var(--surface); border: 1.5px solid var(--accent); box-shadow: var(--card-shadow); display: flex; flex-direction: column; gap: 7px; }
     .cf-pill { padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent); }
     .diag-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -550,7 +550,7 @@
     .m-composer { display: flex; gap: 6px; align-items: flex-end; }
     .m-composer textarea { flex: 1; min-height: 40px; max-height: 82px; padding: 8px 10px; font-size: 13px; border-radius: 12px; }
 
-    /* 手机端启动态（原酒馆 + 悬浮球 + 底部抽屉小手机） */
+    /* 手机端启动态（原酒馆 + 悬浮球 + 底部抽屉场控小窗） */
     .m-st-chat { flex: 1; overflow-y: auto; padding: 11px 11px; display: flex; flex-direction: column; gap: 9px; }
     .m-st-foot { flex: none; padding: 8px 10px 10px; background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
     .coop-orb.m-orb-pos { position: absolute; right: 14px; bottom: 96px; z-index: 25; cursor: grab; }
@@ -603,12 +603,12 @@
     </div>
 
     <!-- ═══════════════════════════════════════════════════════ -->
-    <!-- 展示区 ①：悬浮球双形态（球状 vs 导演卡）+ 小手机启动器 -->
+    <!-- 展示区 ①：悬浮球双形态（球状 vs 导演卡）+ 场控小窗启动器 -->
     <!-- ═══════════════════════════════════════════════════════ -->
     <section id="sec-orb" class="sec">
       <div class="sec-head">
         <div class="sec-title"><span class="sec-num">① 悬浮球双形态</span> 球状悬浮球 vs 导演卡（场记板）</div>
-        <div class="sec-desc">点击下方任意形态卡片即可切换画布样式；点击画布右下角悬浮球展开简洁 COOP LINK 小手机（支持拖拽）</div>
+        <div class="sec-desc">点击下方任意形态卡片即可切换画布样式；点击画布右下角悬浮球展开简洁 COOP LINK 场控小窗（支持拖拽）</div>
       </div>
 
       <!-- 双形态 1:1 对比卡片 -->
@@ -646,7 +646,7 @@
         </div>
       </div>
 
-      <!-- 酒馆原生背景 + 可拖拽双形态悬浮球 + 简洁小手机实测画布 -->
+      <!-- 酒馆原生背景 + 可拖拽双形态悬浮球 + 简洁场控小窗实测画布 -->
       <div class="stage-shell">
         <div id="orb-canvas" class="st-sandbox-canvas">
           <div class="st-mock-chat">
@@ -655,7 +655,7 @@
                 <span class="who-pill">SillyTavern · 插件导入后原酒馆界面</span>
                 <span style="font-size:11px;color:var(--paper-sub);">启动默认仅浮现悬浮球</span>
               </div>
-              <p style="margin:0;">插件导入酒馆后，界面保持清爽干净，只在右下角浮现你选中的 <b>球状悬浮球</b> 或 <b>导演卡</b>（可在小手机「设置」里随时互切，支持自由拖拽）。点击悬浮球弹出简洁小手机，再点 <b>「🎬 进入 COOP LINK 游玩界面」</b> 即可进入完整游玩剧场！</p>
+              <p style="margin:0;">插件导入酒馆后，界面保持清爽干净，只在右下角浮现你选中的 <b>球状悬浮球</b> 或 <b>导演卡</b>（可在场控小窗「设置」里随时互切，支持自由拖拽）。点击悬浮球弹出简洁场控小窗，再点 <b>「🎬 进入 COOP LINK 游玩界面」</b> 即可进入完整游玩剧场！</p>
             </div>
             <div class="user-floor" style="max-width:620px;">
               <div class="who-row"><span style="color:var(--accent);font-weight:800;">#2 · 玩家</span></div>
@@ -680,12 +680,12 @@
             </div>
           </div>
 
-          <div id="orb-guide" class="orb-guide">👇 点这个悬浮球打开 COOP LINK 小手机（可拖拽）</div>
+          <div id="orb-guide" class="orb-guide">👇 点这个悬浮球打开 COOP LINK 场控小窗（可拖拽）</div>
 
           <!-- 悬浮球实机按钮（动态切 ball / clapper） -->
-          <button id="canvas-orb" type="button" class="coop-orb ball canvas-orb-pos drag-handle" title="点击打开 COOP LINK 小手机"></button>
+          <button id="canvas-orb" type="button" class="coop-orb ball canvas-orb-pos drag-handle" title="点击打开 COOP LINK 场控小窗"></button>
 
-          <!-- 简洁小手机启动器 -->
+          <!-- 简洁场控小窗启动器 -->
           <div id="mini-phone" class="mini-phone hidden">
             <div id="phone-drag-handle" class="phone-top drag-handle">
               <div class="clap" data-sync="clap"><div class="arm"></div><div class="bd">LINK</div></div>
@@ -738,7 +738,7 @@
           </div>
           <div class="row">
             <button id="th-dn-btn" type="button" class="icon-btn" title="快切 ☾ 黑夜 / ☀ 奶白">☀</button>
-            <button id="th-to-phone" type="button" class="btn soft xs">📱 返回小手机</button>
+            <button id="th-to-phone" type="button" class="btn soft xs">🎛️ 场控小窗</button>
           </div>
         </header>
 
@@ -794,7 +794,7 @@
     <section id="sec-mobile" class="sec">
       <div class="sec-head">
         <div class="sec-title"><span class="sec-num">③ 手机端游玩界面</span> 390px 竖屏实机适配（沉浸阅读 + 底部可收起抽屉 + 手机悬浮球启动）</div>
-        <div class="sec-desc">左机演示手机全屏游玩剧场（点底部工具胶囊弹抽屉，再点收起看剧），右机演示手机端酒馆悬浮球 → 全宽简洁小手机启动体验</div>
+        <div class="sec-desc">左机演示手机全屏游玩剧场（点底部工具胶囊弹抽屉，再点收起看剧），右机演示手机端酒馆悬浮球 → 全宽简洁场控小窗启动体验</div>
       </div>
 
       <div class="mobile-showcase-grid">
@@ -870,10 +870,10 @@
           </div>
         </div>
 
-        <!-- 手机实机 B：手机端原酒馆悬浮球 -> 小手机启动体验 -->
+        <!-- 手机实机 B：手机端原酒馆悬浮球 -> 场控小窗启动体验 -->
         <div class="phone-column">
           <div class="phone-caption">
-            <span>🫧 实机 B · 手机端悬浮球 &amp; 小手机启动态</span>
+            <span>🫧 实机 B · 手机端悬浮球 &amp; 场控小窗启动态</span>
             <button id="m-launcher-toggle-orb" type="button" class="btn soft xs">切球状/导演卡</button>
           </div>
           <div class="phone-bezel">
@@ -886,13 +886,13 @@
 
               <div class="m-th-top">
                 <span style="font-weight:800;font-size:13px;">SillyTavern 手机端网页</span>
-                <span class="lead" style="font-size:11px;">点右下悬浮球打开小手机</span>
+                <span class="lead" style="font-size:11px;">点右下悬浮球打开场控小窗</span>
               </div>
 
               <div class="m-st-chat">
                 <div class="paper opening" style="padding:12px 13px;font-size:13px;">
                   <div class="who-row"><span class="who-pill">COOP LINK</span><span style="font-size:10.5px;color:var(--paper-sub);">#1</span></div>
-                  <p style="margin:0;">手机浏览器打开酒馆时，悬浮球自动贴边留出安全区；点开后小手机自适应手机全宽，大拇指单手就能点「进入 COOP LINK 游玩界面」或调主题！</p>
+                  <p style="margin:0;">手机浏览器打开酒馆时，悬浮球自动贴边留出安全区；点开后场控小窗自适应手机全宽，大拇指单手就能点「进入 COOP LINK 游玩界面」或调主题！</p>
                 </div>
                 <div class="user-floor" style="padding:10px 12px;font-size:13px;">
                   <div class="who-row"><span style="color:var(--accent);font-weight:800;">#2 · 玩家</span></div>
@@ -917,9 +917,9 @@
               </div>
 
               <!-- 手机端悬浮球 -->
-              <button id="m-orb-btn" type="button" class="coop-orb ball m-orb-pos" title="点击展开手机小手机"></button>
+              <button id="m-orb-btn" type="button" class="coop-orb ball m-orb-pos" title="点击展开手机场控小窗"></button>
 
-              <!-- 手机端适配全宽小手机 -->
+              <!-- 手机端适配全宽场控小窗 -->
               <div id="m-mini-phone" class="m-mini-phone hidden">
                 <div class="phone-top">
                   <div class="clap" data-sync="clap"><div class="arm"></div><div class="bd">LINK</div></div>
@@ -1051,6 +1051,7 @@
         { id: "r2", name: "大副", summary: "熟悉船舱暗道与信号的搭档，观察力敏锐。", tone: "机警利落，爱反将一军", secret: "其实昨晚已经偷偷看过甲板底舱的封印。", goal: "在不暴露身份的前提下逼对方亮出底牌。" },
       ],
       myRoleId: "r1",
+      pendingSaveRoles: false,
       spiceOffers: [],
       chat: [
         {
@@ -1368,6 +1369,14 @@
               <button type="button" class="btn pri xs" data-ov="ai" style="flex:1;">🤖 AI 深度提取人物</button>
               <button type="button" class="btn soft xs" data-p="room">🔐 联机</button>
             </div>
+            ${state.pendingSaveRoles ? `
+              <div class="batch-item" style="border-color:var(--accent);background:var(--accent-soft);display:flex;flex-direction:column;gap:5px;">
+                <b style="font-size:11.5px;color:var(--accent);">✨ 新人物提取预览中（尚未覆盖本地）</b>
+                <div class="row" style="gap:5px;">
+                  <button type="button" class="btn pri xs" data-ov="save" style="flex:1;">💾 满意，覆盖保存到本地</button>
+                  <button type="button" class="btn xs" data-ov="revert">↩️ 退回旧版</button>
+                </div>
+              </div>` : `<div class="row-between" style="font-size:11px;color:var(--sub);"><span>💾 本地已保存人物库</span><button type="button" class="link-btn" data-ov="rewrite">🎬 重拍开场白</button></div>`}
             ${state.extractedRoles.map((r) => {
               const mine = state.myRoleId === r.id;
               return `
@@ -1379,7 +1388,17 @@
             }).join("")}
           </div>`;
         wrap.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => onJumpPanel(b.dataset.p)));
-        wrap.querySelector('[data-ov="ai"]')?.addEventListener("click", () => toast("已调用酒馆当前 AI 深度提取人物并缓存（静默注入选角分工）"));
+        wrap.querySelector('[data-ov="ai"]')?.addEventListener("click", () => { state.pendingSaveRoles = true; render(); toast("AI 提取完成（预览中），满意请点「覆盖保存到本地」"); });
+        wrap.querySelector('[data-ov="save"]')?.addEventListener("click", () => { state.pendingSaveRoles = false; render(); toast("💾 已覆盖保存到本地人物库！"); });
+        wrap.querySelector('[data-ov="revert"]')?.addEventListener("click", () => { state.pendingSaveRoles = false; render(); toast("↩️ 已退回上一版人物设定"); });
+        wrap.querySelector('[data-ov="rewrite"]')?.addEventListener("click", () => {
+          const picked = state.extractedRoles.find((x) => x.id === state.myRoleId);
+          if (state.chat[0]?.swipes) {
+            state.chat[0].swipes.push(`【重拍开场白 · ${picked?.name || "已选人物"}登场】雨幕沿着甲板舷窗滑落，${picked?.name || "你"}刚推开控制室铁门，便与眼前早已等候多时的身影四目相对……`);
+            state.chat[0].swipe_id = state.chat[0].swipes.length - 1;
+          }
+          render(); toast("✨ 已按已选人物重拍开场白（原开场保留在 ◀ 上一页候选）！");
+        });
         wrap.querySelectorAll("[data-claim]").forEach((b) => b.addEventListener("click", () => { state.myRoleId = b.dataset.claim; render(); toast("已认领角色并展开专属秘密信封！"); }));
       } else if (panel === "cards") {
         wrap.innerHTML = `
@@ -1595,7 +1614,7 @@
       document.querySelectorAll('[data-sync="cnt"]').forEach((el) => { el.classList.toggle("hidden", !isActive); el.textContent = String(count); });
       document.querySelectorAll('[data-sync="orb-txt"]').forEach((el) => { el.textContent = !isActive ? "单人就绪" : state.busy ? "写剧中…" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人`; });
 
-      // ① 悬浮球对比卡片 & PC画布悬浮球 & 小手机
+      // ① 悬浮球对比卡片 & PC画布悬浮球 & 场控小窗
       $("spec-ball").classList.toggle("active", state.orbStyle === "ball");
       $("spec-clapper").classList.toggle("active", state.orbStyle === "clapper");
       const cOrb = $("canvas-orb");
@@ -1615,7 +1634,7 @@
         if (state.secFilter === "sec-orb") state.secFilter = "sec-pc";
         render();
         $("sec-pc").scrollIntoView({ behavior: "smooth" });
-        toast(`已从简洁小手机启动 PC 游玩剧场（${PANEL_NAMES[panel] || "卡面"}）`);
+        toast(`已从简洁场控小窗启动 PC 游玩剧场（${PANEL_NAMES[panel] || "卡面"}）`);
       });
 
       // ② PC 剧场
@@ -1664,7 +1683,7 @@
         renderPanelInto($("m-sheet-body"), state.mobilePanel, (p) => { state.mobilePanel = p; state.mobileDrawerOpen = true; render(); });
       }
 
-      // ③ 手机实机 B（手机悬浮球 + 全宽小手机）
+      // ③ 手机实机 B（手机悬浮球 + 全宽场控小窗）
       const mOrb = $("m-orb-btn");
       mOrb.className = `coop-orb ${state.orbStyle} m-orb-pos drag-handle${state.mobileLauncherOpen ? " hidden" : ""}`;
       mOrb.innerHTML = orbInnerHtml(state.orbStyle);
@@ -1694,7 +1713,7 @@
       el.style.top = `${Math.max(8, Math.min(maxT, curT))}px`;
     }
 
-    // 拖拽支持（PC 画布悬浮球、小手机、手机实机悬浮球均可丝滑拖拽）
+    // 拖拽支持（PC 画布悬浮球、场控小窗、手机实机悬浮球均可丝滑拖拽）
     function makeDrag(el, handle, containerEl, onClick) {
       let down = false, moved = false, sx = 0, sy = 0, ol = 0, ot = 0;
       handle.addEventListener("pointerdown", (ev) => {
@@ -1753,7 +1772,7 @@
     $("mock-qr-theater").addEventListener("click", () => { if (state.secFilter === "sec-orb") state.secFilter = "sec-pc"; render(); $("sec-pc").scrollIntoView({ behavior: "smooth" }); });
     $("ph-dn").addEventListener("click", () => applyTheme(toggleDayNight(state.theme)));
     $("ph-min").addEventListener("click", () => { state.pcPhoneView = "orb"; render(); });
-    $("ph-close").addEventListener("click", () => { state.pcPhoneView = "hidden"; render(); toast("点底部 QR 按钮可随时呼出小手机"); });
+    $("ph-close").addEventListener("click", () => { state.pcPhoneView = "hidden"; render(); toast("点底部 QR 按钮可随时呼出场控小窗"); });
     $("ph-tab-home").addEventListener("click", () => { state.pcPhoneTab = "home"; render(); });
     $("ph-tab-set").addEventListener("click", () => { state.pcPhoneTab = "settings"; render(); });
 

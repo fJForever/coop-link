@@ -1,6 +1,6 @@
 // ST-Coop 轻量启动器 UI：
 // 1. 启动默认显示可拖拽「COOP LINK 悬浮球」+ 酒馆 QR 栏快捷开关
-// 2. 点开悬浮球弹出简洁「COOP LINK 小手机」：主入口一键打开完整游玩剧场 + 2×2 快捷直达 + 简单设置（主题/中转/角色名/开关）
+// 2. 点开悬浮球弹出简洁「COOP LINK 场控小窗」：主入口一键打开完整游玩剧场 + 2×2 快捷直达 + 简单设置（主题/中转/角色名/开关）
 // 3. 重度联机房间管理、看剧、切刷、换卡、私聊与递纸条全部集中在宽敞的 TheaterUI 游玩界面中
 
 import { TRANSPORT_STATUS, isLocalRelayUrl, normalizeRelayBaseUrl, relayToHttpBaseUrl } from "./transport.js";
@@ -206,7 +206,7 @@ export class CoopUI {
     orb.type = "button";
     orb.setAttribute("data-st-coop-theme", this.currentState.theme);
     orb.setAttribute("data-orb-style", this.currentState.orbStyle);
-    orb.title = "点击打开 COOP LINK 小手机（可拖拽）";
+    orb.title = "点击打开 COOP LINK 场控小窗（可拖拽）";
     orb.innerHTML = `
       <span class="stc-orb-ball-view">
         <span class="stc-orb-seal">联</span>
@@ -266,9 +266,9 @@ export class CoopUI {
             </div>
             <div class="stc-grid2">
               <button type="button" class="stc-btn pri" data-action="drawer-theater">🎬 游玩界面</button>
-              <button type="button" class="stc-btn soft" data-action="drawer-toggle">打开小手机</button>
+              <button type="button" class="stc-btn soft" data-action="drawer-toggle">打开场控小窗</button>
             </div>
-            <button type="button" class="stc-btn" data-action="drawer-reset-pos">重置悬浮球 / 小手机位置</button>
+            <button type="button" class="stc-btn" data-action="drawer-reset-pos">重置悬浮球 / 场控小窗位置</button>
           </div>
         </div>
       </div>
@@ -298,7 +298,7 @@ export class CoopUI {
     item.tabIndex = 0;
     item.innerHTML = `
       <i class="fa-solid fa-mobile-screen-button"></i>
-      <span>COOP LINK 小手机</span>
+      <span>COOP LINK 场控小窗</span>
     `;
     item.addEventListener("click", () => this.togglePhone());
     extMenu.appendChild(item);
@@ -328,7 +328,7 @@ export class CoopUI {
     btn.id = QR_BTN_ID;
     btn.type = "button";
     btn.setAttribute("data-st-coop-theme", this.currentState.theme);
-    btn.title = "打开 / 收起 COOP LINK 小手机（或输入 /coop）";
+    btn.title = "打开 / 收起 COOP LINK 场控小窗（或输入 /coop）";
     btn.innerHTML = `
       <span class="stc-dot" data-role="qr-dot" data-state="disconnected"></span>
       <span data-role="qr-label">COOP LINK</span>
@@ -611,7 +611,7 @@ export class CoopUI {
             </button>
           </div>
 
-          <button id="stc-reset-pos-btn" class="stc-btn xs" type="button">重置悬浮球与小手机位置</button>
+          <button id="stc-reset-pos-btn" class="stc-btn xs" type="button">重置悬浮球与场控小窗位置</button>
         </div>
       </div>
 
@@ -678,7 +678,7 @@ export class CoopUI {
     $("#stc-min-btn")?.addEventListener("click", () => this.setPhoneView("orb"));
     $("#stc-close-btn")?.addEventListener("click", () => this.setPhoneView("hidden"));
 
-    // 主入口与 2x2 快捷直达 -> 收起小手机并直接进入对应剧场页面
+    // 主入口与 2x2 快捷直达 -> 收起场控小窗并直接进入对应剧场页面
     $("#stc-enter-play")?.addEventListener("click", () => {
       this.setPhoneView("orb");
       this.actions.onOpenTheater?.("overview");
@@ -1296,7 +1296,7 @@ export class CoopUI {
           : "搭档同步端 · 已联机";
     }
     if (rev) rev.textContent = isActive ? `rev #${s.rev}` : "";
-    if (toggleBtn) toggleBtn.textContent = this.phoneView === "open" ? "收起小手机" : "打开小手机";
+    if (toggleBtn) toggleBtn.textContent = this.phoneView === "open" ? "收起场控小窗" : "打开场控小窗";
   }
 
   mapDotState(transportStatus, isActive, busy = false) {

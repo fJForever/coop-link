@@ -604,7 +604,7 @@ export class HostEngine {
         ),
         fromPeerId
       );
-      this.notify("warning", `新搭档「${roleName}」申请加入房间，请在小手机里审批。`);
+      this.notify("warning", `新搭档「${roleName}」申请加入房间，请在场控小窗里审批。`);
       return;
     }
 

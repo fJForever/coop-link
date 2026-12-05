@@ -358,7 +358,7 @@
   50% { opacity: 0.3; }
 }
 
-/* ═══════════ 小手机悬浮窗 (#st-coop-phone) ═══════════ */
+/* ═══════════ 场控小窗悬浮窗 (#st-coop-phone) ═══════════ */
 #st-coop-phone {
   position: fixed;
   right: 18px;
@@ -1255,7 +1255,7 @@
   font-size: 12.5px;
 }
 
-/* 小手机启动器主卡与 2x2 快捷直达磁贴 */
+/* 场控小窗启动器主卡与 2x2 快捷直达磁贴 */
 .stc-launch-hero {
   padding: 13px;
   border-radius: 16px;
@@ -2130,7 +2130,8 @@
   font-size: 13.5px;
   resize: vertical;
 }
-.stc-sandbox-frame {
+.stc-sandbox-frame,
+.stc-mirror-iframe {
   display: block;
   width: 100%;
   min-height: 48px;
@@ -2139,6 +2140,17 @@
   border-radius: 10px;
   background: transparent;
   overflow: hidden;
+}
+.stc-st-mirror {
+  overflow-wrap: anywhere;
+}
+.stc-st-mirror img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.stc-st-mirror table {
+  max-width: 100%;
 }
 
 /* 右栏：场控工具条 + 子面板 + 底部发言框 */
@@ -2346,6 +2358,61 @@
   border-radius: 11px;
   background: var(--stc-surface2);
   border: 1px dashed var(--stc-line-strong);
+}
+.stc-save-banner {
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--stc-accent);
+  background: var(--stc-accent-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.stc-save-banner-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.stc-save-banner-txt b {
+  color: var(--stc-accent);
+  font-size: 12px;
+}
+.stc-save-banner-txt span {
+  color: var(--stc-sub);
+  font-size: 11px;
+}
+.stc-role-lib-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--stc-sub);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--stc-surface2);
+  border: 1px solid var(--stc-line);
+}
+.stc-opening-banner {
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--stc-accent2);
+  background: var(--stc-surface2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stc-opening-ttl {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--stc-ink);
+}
+.stc-opening-sub {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--stc-sub);
 }
 .stc-role-strip-bar {
   display: flex;

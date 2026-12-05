@@ -23,10 +23,14 @@ import { TheaterUI } from "./src/theater-ui.js";
 import {
   analyzeCardWithST,
   buildRoleCastPrompt,
+  deleteCachedCardAnalysis,
+  exportCardAnalysisJson,
   extractActiveCharacterPayload,
   getCachedCardAnalysis,
   getCardFingerprint,
+  parseImportedCardAnalysisJson,
   quickExtractRolesFromCard,
+  rewriteOpeningForRolesWithST,
   saveCachedCardAnalysis,
 } from "./src/card-analyzer.js";
 
@@ -144,10 +148,15 @@ class STCoopController {
     this.engine = null;
     this.inviteCode = "";
     this.soloWhispers = [];
+    this.savedRoleBackup = null;
     this.roleBoard = {
       fingerprint: "",
       analyzedBy: "",
       analyzing: false,
+      rewritingOpening: false,
+      hasSaved: false,
+      pendingSave: false,
+      canRevert: false,
       roles: [],
       cleanProfile: "",
       cleanScenario: "",
@@ -240,8 +249,15 @@ class STCoopController {
         onSendWhisper: (text, sticky) => this.sendWhisper(text, sticky),
         onClearWhispers: (id) => this.clearWhispers(id),
         onAnalyzeCard: (mode) => this.handleAnalyzeCard(mode),
+        onSaveRoleBoard: () => this.handleSaveRoleBoard(),
+        onRevertRoleBoard: () => this.handleRevertRoleBoard(),
+        onExportRoleBoard: () => this.handleExportRoleBoard(),
+        onImportRoleBoard: (rawText) => this.handleImportRoleBoard(rawText),
         onClaimRole: (roleId, targetSlot) => this.handleClaimRole(roleId, targetSlot),
         onAddManualRole: (roleObj) => this.handleAddManualRole(roleObj),
+        onEditRole: (roleId, patch) => this.handleEditRole(roleId, patch),
+        onDeleteRole: (roleId) => this.handleDeleteRole(roleId),
+        onRewriteOpening: () => this.handleRewriteOpening(),
         onToggleRoleInject: (field, val) => this.handleToggleRoleInject(field, val),
         onApplyOrbStyle: (style) => this.ui.setOrbStyle(style),
         onTheaterSend: (text) => this.handleTheaterSend(text),
@@ -302,7 +318,9 @@ class STCoopController {
       this.theater.clearLiveStream();
       this.theater.updateState({ busy: false });
       this.consumeSoloOnceWhispers();
+      this.applyRolePromptToST();
       setTimeout(() => refresh(true), 120);
+      setTimeout(() => refresh(false), 550);
     });
     es.on(et.GENERATION_STOPPED, () => {
       this.theater.clearLiveStream();
@@ -315,11 +333,20 @@ class STCoopController {
       }
     });
     es.on(et.MESSAGE_SENT, () => refresh(true));
-    es.on(et.MESSAGE_RECEIVED, () => setTimeout(() => refresh(true), 160));
-    es.on(et.CHARACTER_MESSAGE_RENDERED, () => setTimeout(() => refresh(false), 160));
+    es.on(et.MESSAGE_RECEIVED, () => {
+      this.applyRolePromptToST();
+      setTimeout(() => refresh(true), 160);
+    });
+    es.on(et.CHARACTER_MESSAGE_RENDERED, () => {
+      setTimeout(() => refresh(false), 160);
+      setTimeout(() => refresh(false), 550);
+    });
     es.on(et.MESSAGE_EDITED, () => refresh(false));
     es.on(et.MESSAGE_DELETED, () => refresh(false));
-    es.on(et.MESSAGE_SWIPED, () => setTimeout(() => refresh(false), 160));
+    es.on(et.MESSAGE_SWIPED, () => {
+      setTimeout(() => refresh(false), 160);
+      setTimeout(() => refresh(false), 550);
+    });
     es.on(et.CHAT_CHANGED, () => {
       this.theater.clearLiveStream();
       this.theater.updateState({ busy: false });
@@ -327,6 +354,7 @@ class STCoopController {
         this.syncRoleBoardForCurrentCard();
         refresh(true);
       }, 180);
+      setTimeout(() => refresh(false), 620);
     });
 
     window.addEventListener("st-coop:synced", () => refresh(true));
@@ -403,14 +431,14 @@ class STCoopController {
           ctx.SlashCommand.fromProps({
             name: "coop",
             callback: handleCoopSlash,
-            helpString: "开关 COOP LINK 小手机或剧场（可选参数：theater / open / close / orb / settings / reset / theme impasto|impasto-night|link-milk|link-night|rose|amber|day|of）",
+            helpString: "开关 COOP LINK 场控小窗或剧场（可选参数：theater / open / close / orb / settings / reset / theme impasto|impasto-night|link-milk|link-night|rose|amber|day|of）",
           })
         );
         this.slashRegistered = true;
         return;
       }
       if (typeof ctx.registerSlashCommand === "function") {
-        ctx.registerSlashCommand("coop", handleCoopSlash, [], "开关 COOP LINK 小手机或全游玩剧场", true, true);
+        ctx.registerSlashCommand("coop", handleCoopSlash, [], "开关 COOP LINK 场控小窗或全游玩剧场", true, true);
         this.slashRegistered = true;
       }
     } catch {
@@ -826,12 +854,17 @@ class STCoopController {
       this.theater.updateState({ roleBoard: this.roleBoard, myPeerId: "host" });
       return;
     }
+    this.savedRoleBackup = null;
     const cached = getCachedCardAnalysis(fp);
     if (cached) {
       this.roleBoard = {
         fingerprint: fp,
         analyzedBy: cached.analyzedBy || "quick",
         analyzing: false,
+        rewritingOpening: false,
+        hasSaved: true,
+        pendingSave: false,
+        canRevert: false,
         roles: cached.roles || [],
         cleanProfile: cached.cleanProfile || "",
         cleanScenario: cached.cleanScenario || "",
@@ -847,6 +880,10 @@ class STCoopController {
         fingerprint: fp,
         analyzedBy: quick?.roles?.length ? "quick" : "",
         analyzing: false,
+        rewritingOpening: false,
+        hasSaved: false,
+        pendingSave: false,
+        canRevert: false,
         roles: quick?.roles || [],
         cleanProfile: quick?.cleanProfile || "",
         cleanScenario: quick?.cleanScenario || "",
@@ -864,7 +901,7 @@ class STCoopController {
     if (this.role === "guest") return;
     const ctx = getSTContext();
     if (!ctx || typeof ctx.setExtensionPrompt !== "function") return;
-    const prompt = buildRoleCastPrompt(this.roleBoard);
+    const prompt = buildRoleCastPrompt(this.roleBoard, { chat: ctx?.chat || [] });
     try {
       ctx.setExtensionPrompt(ROLE_PROMPT_KEY, prompt, 1, 2, false, 0);
     } catch {
@@ -879,6 +916,29 @@ class STCoopController {
     }
   }
 
+  snapshotBoardForRevert(fp) {
+    const cached = getCachedCardAnalysis(fp);
+    if (cached && Array.isArray(cached.roles) && cached.roles.length > 0) {
+      return {
+        analyzedBy: cached.analyzedBy || "saved",
+        roles: cached.roles.map((r) => ({ ...r })),
+        cleanProfile: cached.cleanProfile || "",
+        cleanScenario: cached.cleanScenario || "",
+        strippedNotes: cached.strippedNotes || "",
+      };
+    }
+    if (this.roleBoard.fingerprint === fp && Array.isArray(this.roleBoard.roles) && this.roleBoard.roles.length > 0) {
+      return {
+        analyzedBy: this.roleBoard.analyzedBy || "quick",
+        roles: this.roleBoard.roles.map((r) => ({ ...r })),
+        cleanProfile: this.roleBoard.cleanProfile || "",
+        cleanScenario: this.roleBoard.cleanScenario || "",
+        strippedNotes: this.roleBoard.strippedNotes || "",
+      };
+    }
+    return null;
+  }
+
   async handleAnalyzeCard(mode = "ai") {
     if (this.role === "guest") {
       notifyUser("warning", "提取人物由房主端统一执行并自动同步给你。");
@@ -891,19 +951,25 @@ class STCoopController {
       return;
     }
 
+    const existingSaved = Boolean(getCachedCardAnalysis(card.fingerprint));
+    const backup = this.snapshotBoardForRevert(card.fingerprint);
+
     if (mode === "quick") {
       const quick = quickExtractRolesFromCard(card);
-      saveCachedCardAnalysis(card.fingerprint, quick);
+      this.savedRoleBackup = backup;
       this.roleBoard = {
         ...this.roleBoard,
         fingerprint: card.fingerprint,
         ...quick,
         analyzing: false,
+        hasSaved: existingSaved,
+        pendingSave: true,
+        canRevert: Boolean(backup),
         claims: {},
       };
       this.applyRolePromptToST();
       this.pushRoleBoardUpdate();
-      notifyUser("success", `已极速提取 ${quick.roles.length} 位可扮演角色！`);
+      notifyUser("success", `已极速提取 ${quick.roles.length} 位人物（预览中，满意可点「覆盖保存到本地」）。`);
       return;
     }
 
@@ -913,21 +979,241 @@ class STCoopController {
 
     try {
       const analyzed = await analyzeCardWithST(ctx);
-      saveCachedCardAnalysis(card.fingerprint, analyzed);
+      this.savedRoleBackup = backup;
       this.roleBoard = {
         ...this.roleBoard,
         fingerprint: card.fingerprint,
         ...analyzed,
         analyzing: false,
+        hasSaved: existingSaved,
+        pendingSave: true,
+        canRevert: Boolean(backup),
         claims: {},
       };
       this.applyRolePromptToST();
       this.pushRoleBoardUpdate();
-      notifyUser("success", `AI 提取人物完成！共提取 ${analyzed.roles.length} 位人物（已缓存，下次秒开）。`);
+      notifyUser(
+        "success",
+        `AI 提取人物完成（共 ${analyzed.roles.length} 位）！旧版缓存仍安全保留，满意请点「💾 保存/覆盖到本地」。`
+      );
     } catch (err) {
       this.roleBoard = { ...this.roleBoard, analyzing: false };
       this.theater.updateState({ roleBoard: { ...this.roleBoard } });
       notifyUser("error", `AI 提取人物失败：${err?.message || err}`);
+    }
+  }
+
+  handleSaveRoleBoard() {
+    if (this.role === "guest") return;
+    const fp = this.roleBoard.fingerprint || getCardFingerprint(getSTContext());
+    if (!fp) {
+      notifyUser("warning", "请先选中一张角色卡再保存。");
+      return;
+    }
+    const ok = saveCachedCardAnalysis(fp, this.roleBoard);
+    if (!ok) {
+      notifyUser("error", "本地保存失败（浏览器存储空间可能已满）。");
+      return;
+    }
+    this.savedRoleBackup = null;
+    this.roleBoard = {
+      ...this.roleBoard,
+      fingerprint: fp,
+      hasSaved: true,
+      pendingSave: false,
+      canRevert: false,
+    };
+    this.pushRoleBoardUpdate();
+    notifyUser("success", "💾 人物设定已覆盖保存到本地，下次切回此卡秒载入！");
+  }
+
+  handleRevertRoleBoard() {
+    if (this.role === "guest") return;
+    const fp = this.roleBoard.fingerprint || getCardFingerprint(getSTContext());
+    const fallback = this.savedRoleBackup || (fp ? getCachedCardAnalysis(fp) : null);
+    if (!fallback || !Array.isArray(fallback.roles)) {
+      notifyUser("warning", "没有可退回的旧版人物设定。");
+      return;
+    }
+    this.savedRoleBackup = null;
+    this.roleBoard = {
+      ...this.roleBoard,
+      fingerprint: fp,
+      analyzedBy: fallback.analyzedBy || "quick",
+      roles: fallback.roles.map((r) => ({ ...r })),
+      cleanProfile: fallback.cleanProfile || "",
+      cleanScenario: fallback.cleanScenario || "",
+      strippedNotes: fallback.strippedNotes || "",
+      hasSaved: Boolean(fp && getCachedCardAnalysis(fp)),
+      pendingSave: false,
+      canRevert: false,
+      claims: {},
+    };
+    this.applyRolePromptToST();
+    this.pushRoleBoardUpdate();
+    notifyUser("info", "↩️ 已退回至上一版人物设定。");
+  }
+
+  handleExportRoleBoard() {
+    const ctx = getSTContext();
+    const cardName = ctx?.name2 || "角色卡";
+    const json = exportCardAnalysisJson(cardName, this.roleBoard);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${cardName.replace(/[\\/:*?"<>|]/g, "_")}_人物库.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notifyUser("success", "📤 已导出本地人物库 JSON 文件。");
+  }
+
+  handleImportRoleBoard(rawText) {
+    if (this.role === "guest") return;
+    try {
+      const imported = parseImportedCardAnalysisJson(rawText);
+      const fp = this.roleBoard.fingerprint || getCardFingerprint(getSTContext());
+      const backup = this.snapshotBoardForRevert(fp);
+      this.savedRoleBackup = backup;
+      this.roleBoard = {
+        ...this.roleBoard,
+        fingerprint: fp,
+        ...imported,
+        analyzing: false,
+        hasSaved: Boolean(fp && getCachedCardAnalysis(fp)),
+        pendingSave: true,
+        canRevert: Boolean(backup),
+        claims: {},
+      };
+      this.applyRolePromptToST();
+      this.pushRoleBoardUpdate();
+      notifyUser("success", `📥 已导入 ${imported.roles.length} 位人物（预览中），满意请点「💾 覆盖保存到本地」。`);
+    } catch (err) {
+      notifyUser("error", err?.message || "导入 JSON 失败。");
+    }
+  }
+
+  handleEditRole(roleId, patch) {
+    if (this.role === "guest") return;
+    const fp = this.roleBoard.fingerprint || getCardFingerprint(getSTContext());
+    if (!this.savedRoleBackup) {
+      this.savedRoleBackup = this.snapshotBoardForRevert(fp);
+    }
+    const nextRoles = (this.roleBoard.roles || []).map((r) => {
+      if (r.id !== roleId) return r;
+      return {
+        ...r,
+        name: String(patch?.name || r.name).trim().slice(0, 60) || r.name,
+        summary: String(patch?.summary ?? r.summary).trim().slice(0, 240),
+        tone: String(patch?.tone ?? r.tone).trim().slice(0, 140),
+        secret: String(patch?.secret ?? r.secret).trim().slice(0, 200),
+        goal: String(patch?.goal ?? r.goal).trim().slice(0, 200),
+      };
+    });
+    const claims = { ...(this.roleBoard.claims || {}) };
+    const edited = nextRoles.find((r) => r.id === roleId);
+    if (edited) {
+      for (const [slot, c] of Object.entries(claims)) {
+        if (c && c.roleId === roleId) {
+          claims[slot] = { ...c, roleName: edited.name };
+        }
+      }
+    }
+    this.roleBoard = {
+      ...this.roleBoard,
+      roles: nextRoles,
+      claims,
+      pendingSave: true,
+      canRevert: Boolean(this.savedRoleBackup),
+    };
+    this.applyRolePromptToST();
+    this.pushRoleBoardUpdate();
+    notifyUser("success", `已更新「${edited?.name || "人物"}」人设（可点顶部「💾 保存/覆盖到本地」持久化）。`);
+  }
+
+  handleDeleteRole(roleId) {
+    if (this.role === "guest") return;
+    const fp = this.roleBoard.fingerprint || getCardFingerprint(getSTContext());
+    if (!this.savedRoleBackup) {
+      this.savedRoleBackup = this.snapshotBoardForRevert(fp);
+    }
+    const target = (this.roleBoard.roles || []).find((r) => r.id === roleId);
+    const nextRoles = (this.roleBoard.roles || []).filter((r) => r.id !== roleId);
+    const claims = { ...(this.roleBoard.claims || {}) };
+    for (const [slot, c] of Object.entries(claims)) {
+      if (c && c.roleId === roleId) delete claims[slot];
+    }
+    this.roleBoard = {
+      ...this.roleBoard,
+      roles: nextRoles,
+      claims,
+      pendingSave: true,
+      canRevert: Boolean(this.savedRoleBackup),
+    };
+    if (nextRoles.length === 0 && fp) {
+      deleteCachedCardAnalysis(fp);
+    }
+    this.applyRolePromptToST();
+    this.pushRoleBoardUpdate();
+    notifyUser("info", `已移除人物「${target?.name || roleId}」。`);
+  }
+
+  async handleRewriteOpening() {
+    if (this.role === "guest") {
+      notifyUser("warning", "重拍开场白由房主端执行并自动同步。");
+      return;
+    }
+    const ctx = getSTContext();
+    if (!ctx || !Array.isArray(ctx.chat)) {
+      notifyUser("warning", "未检测到当前酒馆对话上下文。");
+      return;
+    }
+    this.roleBoard = { ...this.roleBoard, rewritingOpening: true };
+    this.theater.updateState({ roleBoard: { ...this.roleBoard } });
+    notifyUser("info", "🎬 正在调用酒馆 AI 按已选人物重拍开场白（原开场将完整保留在上一页候选）…");
+
+    try {
+      const nextOpening = await rewriteOpeningForRolesWithST(ctx, this.roleBoard);
+      if (ctx.chat.length === 0) {
+        ctx.chat.push({
+          name: ctx.name2 || "角色",
+          is_user: false,
+          is_system: false,
+          mes: nextOpening,
+          swipes: [nextOpening],
+          swipe_id: 0,
+          extra: {},
+        });
+      } else {
+        const msg0 = ctx.chat[0];
+        const prevSwipes =
+          Array.isArray(msg0.swipes) && msg0.swipes.length > 0 ? msg0.swipes.slice() : [String(msg0.mes || "")];
+        prevSwipes.push(nextOpening);
+        msg0.swipes = prevSwipes;
+        if (Array.isArray(msg0.swipe_info)) {
+          msg0.swipe_info.push({ send_date: Date.now(), gen_started: Date.now(), gen_finished: Date.now(), extra: {} });
+        }
+        msg0.swipe_id = prevSwipes.length - 1;
+        msg0.mes = nextOpening;
+      }
+
+      if (typeof ctx.saveChat === "function") await ctx.saveChat();
+      if (typeof ctx.reloadCurrentChat === "function") await ctx.reloadCurrentChat();
+      ctx.eventSource?.emit?.(ctx.event_types?.MESSAGE_SWIPED, 0);
+
+      if (this.role === "host" && this.engine) {
+        await this.engine.sendFullSync("all");
+      }
+      this.roleBoard = { ...this.roleBoard, rewritingOpening: false };
+      this.applyRolePromptToST();
+      this.pushRoleBoardUpdate();
+      setTimeout(() => this.theater.refreshStory(false), 180);
+      setTimeout(() => this.theater.refreshStory(false), 550);
+      notifyUser("success", "✨ 已按已选人物重拍开场白！原开场白保留在第 1 楼 ◀ 上一页候选，随时可切回。");
+    } catch (err) {
+      this.roleBoard = { ...this.roleBoard, rewritingOpening: false };
+      this.theater.updateState({ roleBoard: { ...this.roleBoard } });
+      notifyUser("error", `重拍开场白失败：${err?.message || err}`);
     }
   }
 
@@ -970,21 +1256,28 @@ class STCoopController {
     if (this.role === "guest") return;
     const name = String(roleObj?.name || "").trim().slice(0, 60);
     if (!name) return;
+    const fp = this.roleBoard.fingerprint || getCardFingerprint(getSTContext());
+    if (!this.savedRoleBackup) {
+      this.savedRoleBackup = this.snapshotBoardForRevert(fp);
+    }
     const nextRole = {
       id: `rm_${Date.now().toString(36)}`,
       name,
-      summary: String(roleObj?.summary || "自定义添加的可扮演角色。").trim().slice(0, 200),
+      summary: String(roleObj?.summary || "自定义添加的可扮演人物。").trim().slice(0, 200),
       tone: String(roleObj?.tone || "由扮演者自由发挥").trim().slice(0, 120),
       secret: String(roleObj?.secret || "").trim().slice(0, 160),
       goal: String(roleObj?.goal || "").trim().slice(0, 160),
     };
     const nextRoles = [...(this.roleBoard.roles || []), nextRole];
-    this.roleBoard = { ...this.roleBoard, roles: nextRoles };
-    if (this.roleBoard.fingerprint) {
-      saveCachedCardAnalysis(this.roleBoard.fingerprint, this.roleBoard);
-    }
+    this.roleBoard = {
+      ...this.roleBoard,
+      fingerprint: fp,
+      roles: nextRoles,
+      pendingSave: true,
+      canRevert: Boolean(this.savedRoleBackup),
+    };
     this.pushRoleBoardUpdate();
-    notifyUser("success", `已新增可扮演角色「${name}」。`);
+    notifyUser("success", `已新增人物「${name}」（可点顶部「💾 保存/覆盖到本地」持久化）。`);
   }
 
   handleToggleRoleInject(field, value) {

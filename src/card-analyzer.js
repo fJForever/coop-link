@@ -2,7 +2,7 @@
 // 直接复用 SillyTavern 当前已配置的 AI 接口（ctx.generateQuietPrompt），零额外 API 配置
 
 const CACHE_KEY = "st_coop_card_analysis_v1";
-const MAX_CACHED_CARDS = 40;
+const MAX_CACHED_CARDS = 80;
 
 export const DIRECTOR_TASTES = Object.freeze([
   { id: "slow", label: "慢一点", prompt: "这一段放慢节奏，多写环境氛围、眼神停顿与细微动作，不急着推进到结果。" },
@@ -105,6 +105,9 @@ export function extractActiveCharacterPayload(ctx) {
       content: String(e.content || "").trim(),
     }));
 
+  const rawRegex = data.extensions?.regex_scripts || ch.extensions?.regex_scripts || [];
+  const regexScripts = Array.isArray(rawRegex) ? rawRegex : [];
+
   return {
     fingerprint: getCardFingerprint(ctx),
     name: String(ch.name || data.name || ctx?.name2 || "未命名角色").trim(),
@@ -114,6 +117,7 @@ export function extractActiveCharacterPayload(ctx) {
     first_mes: String(data.first_mes || ch.first_mes || "").trim(),
     system_prompt: String(data.system_prompt || ch.system_prompt || "").trim(),
     worldbook,
+    regexScripts,
   };
 }
 
@@ -284,10 +288,144 @@ export async function analyzeCardWithST(ctx) {
   return parseAnalyzedCardJson(result, card);
 }
 
+const GENERIC_USER_ROLE_RE = /\{\{user\}\}|搭档\s*\/\s*来客|玩家位|用户位/i;
+
+function extractRoleNameAliases(roleName) {
+  const raw = String(roleName || "").trim();
+  if (!raw || GENERIC_USER_ROLE_RE.test(raw)) return [];
+  const aliases = new Set();
+  const base = raw.replace(/[（(【\[][^）)\]】]*[）)\]】]/g, "").trim();
+  if (base.length >= 2) aliases.add(base.toLowerCase());
+  raw
+    .split(/[/／·・|｜、,，\s]+/)
+    .map((seg) => seg.replace(/[（(【\[）)\]】]/g, "").trim())
+    .filter((seg) => seg.length >= 2 && !GENERIC_USER_ROLE_RE.test(seg))
+    .forEach((seg) => aliases.add(seg.toLowerCase()));
+  if (aliases.size === 0 && raw.length >= 1) aliases.add(raw.toLowerCase());
+  return [...aliases];
+}
+
+/**
+ * 检测当前已认领的人物中，哪些在指定剧情文本（默认第 1 楼开场白或近期对话）中尚未出场。
+ */
+export function detectMissingOpeningRoles(roleBoard, sceneText) {
+  if (!roleBoard || !Array.isArray(roleBoard.roles)) return [];
+  const claims = roleBoard.claims && typeof roleBoard.claims === "object" ? roleBoard.claims : {};
+  const haystack = String(sceneText || "").toLowerCase();
+  const seen = new Set();
+  const missing = [];
+
+  for (const [ownerKey, claim] of Object.entries(claims)) {
+    if (!claim || !claim.roleId || seen.has(claim.roleId)) continue;
+    seen.add(claim.roleId);
+    const role = roleBoard.roles.find((r) => r.id === claim.roleId);
+    if (!role) continue;
+    const aliases = extractRoleNameAliases(role.name);
+    if (aliases.length === 0) continue;
+    const present = aliases.some((alias) => haystack.includes(alias));
+    if (!present) {
+      missing.push({
+        ...role,
+        ownerKey,
+        playerLabel: claim.playerLabel || (ownerKey === "ai" ? "AI" : "玩家"),
+      });
+    }
+  }
+  return missing;
+}
+
+/**
+ * 调用 SillyTavern 原生 AI，基于原卡人设与当前认领人物重拍一版新开场白（原开场白将保留在上一页 Swipe 候选）。
+ */
+export async function rewriteOpeningForRolesWithST(ctx, roleBoard) {
+  const card = extractActiveCharacterPayload(ctx);
+  if (!card) {
+    throw new Error("请先在「换卡」里选中一张酒馆角色卡。");
+  }
+  if (typeof ctx?.generateQuietPrompt !== "function") {
+    throw new Error("当前酒馆版本不支持后台静默调用 AI（generateQuietPrompt）。");
+  }
+
+  const roles = Array.isArray(roleBoard?.roles) ? roleBoard.roles : [];
+  const claims = roleBoard?.claims && typeof roleBoard.claims === "object" ? roleBoard.claims : {};
+  const claimedRoles = [];
+  for (const [ownerKey, claim] of Object.entries(claims)) {
+    if (!claim?.roleId) continue;
+    const r = roles.find((item) => item.id === claim.roleId);
+    if (!r) continue;
+    const actor = ownerKey === "ai" ? "由 AI 主演" : `由玩家（${claim.playerLabel || "玩家"}）扮演`;
+    claimedRoles.push(`- 「${r.name}」（${actor}）：${r.summary || ""}${r.tone ? `；口吻：${r.tone}` : ""}`);
+  }
+  if (claimedRoles.length === 0) {
+    throw new Error("请先勾选至少一位想登场的人物再重拍开场白。");
+  }
+
+  const profileText =
+    roleBoard?.useCleanProfile && roleBoard?.cleanProfile
+      ? roleBoard.cleanProfile.slice(0, 8000)
+      : stripFrontendDirectives(card.description).slice(0, 8000);
+
+  // 挑出与已选人物名字相关的世界书条目，确保支线人物人设完整
+  const pickedAliases = claimedRoles.join(" ").toLowerCase();
+  const relatedWb = (card.worldbook || [])
+    .filter((w) => {
+      const t = w.title.toLowerCase();
+      return pickedAliases.includes(t) || (w.keys || []).some((k) => k && pickedAliases.includes(String(k).toLowerCase()));
+    })
+    .slice(0, 12);
+
+  const parts = [
+    `你是一位擅长互动剧场的导演与作家。请基于下方角色卡设定，为本场**已选定的人物阵容**重新拍摄一段沉浸感十足的开场白：`,
+    `【核心要求】`,
+    `1. 必须让下方所有已选定人物都在这一幕中自然登场或建立直接互动契机，绝对不能漏掉任何一位已选人物；`,
+    `2. 严格保留原卡的世界观氛围、文风语言（原卡是什么语言就用什么语言写）与人物性格细节；`,
+    `3. 凡标明由玩家扮演的人物，只交代出场处境与眼前情境，严禁替玩家抢写大段心理独白或替玩家做决定，结尾留出自然接戏口；`,
+    `4. 不要泄露任何人物的隐藏秘密，不要输出解释说明、标题或 Markdown 代码块，只输出开场正文。`,
+    `【本场已选人物阵容】\n${claimedRoles.join("\n")}`,
+    `【角色卡名】${card.name}`,
+  ];
+  if (profileText) parts.push(`【原卡人设与设定】\n${profileText}`);
+  if (card.scenario) parts.push(`【场景背景】\n${stripFrontendDirectives(card.scenario).slice(0, 2200)}`);
+  if (card.first_mes) {
+    parts.push(`【原卡开场白（仅作氛围与文风参考，请围绕已选人物重新构思出场场景）】\n${stripFrontendDirectives(card.first_mes).slice(0, 2200)}`);
+  }
+  if (relatedWb.length > 0) {
+    parts.push(
+      `【已选人物相关世界书条目】\n` +
+        relatedWb.map((w) => `- ${w.title}：${stripFrontendDirectives(w.content).slice(0, 700)}`).join("\n")
+    );
+  }
+
+  const quietPrompt = parts.join("\n\n");
+  let raw;
+  try {
+    raw = await ctx.generateQuietPrompt({
+      quietPrompt,
+      skipWIAN: true,
+      removeReasoning: true,
+    });
+  } catch (err) {
+    if (/TypeError|string/i.test(String(err))) {
+      raw = await ctx.generateQuietPrompt(quietPrompt, false, true);
+    } else {
+      throw err;
+    }
+  }
+
+  const cleaned = String(raw || "")
+    .replace(/<(think|thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .trim();
+  if (!cleaned) {
+    throw new Error("AI 返回了空白开场白，请重试一次。");
+  }
+  return cleaned;
+}
+
 /**
  * 构建要通过 setExtensionPrompt("st_coop_roles", ...) 静默注入给酒馆 AI 的双人/单人选角扮演规则。
+ * 若已勾选人物在当前剧情/开场白中尚未出场，自动追加「下一轮自然入场指引」，待其出场后自动停止注入。
  */
-export function buildRoleCastPrompt(roleBoard) {
+export function buildRoleCastPrompt(roleBoard, options = {}) {
   if (!roleBoard || !roleBoard.injectEnabled) return "";
   const roles = Array.isArray(roleBoard.roles) ? roleBoard.roles : [];
   const claims = roleBoard.claims && typeof roleBoard.claims === "object" ? roleBoard.claims : {};
@@ -322,13 +460,35 @@ export function buildRoleCastPrompt(roleBoard) {
   if (aiOthers.length > 0) {
     parts.push(`其余可由 AI 自然接管的在场角色：${aiOthers.join("、")}。`);
   }
+
+  // 自动检测已认领人物是否在现有剧情中尚未出场 -> 静默安排下一轮自然入场
+  const chatList = Array.isArray(options.chat) ? options.chat : null;
+  const sceneText =
+    typeof options.sceneText === "string"
+      ? options.sceneText
+      : chatList
+        ? chatList
+            .slice(0, 12)
+            .map((m) => String(m?.mes || ""))
+            .join("\n")
+        : "";
+  if (sceneText) {
+    const missing = detectMissingOpeningRoles(roleBoard, sceneText);
+    if (missing.length > 0) {
+      const names = missing.map((r) => `「${r.name}」`).join("、");
+      parts.push(
+        `【未出场人物自然入场指引】已选定的人物 ${names} 在当前开场白与已有剧情中尚未正式出场；请在本轮开头顺着当下环境为其安排合情合理的自然入场契机（例如推门而入、走廊偶遇、通讯介入或从旁现身），切勿生硬瞬移，并自然衔接互动。`
+      );
+    }
+  }
+
   if (roleBoard.useCleanProfile && roleBoard.cleanProfile) {
     parts.push(`【去代码提纯人设参考】\n${roleBoard.cleanProfile.slice(0, 2600)}`);
   }
   return parts.join("\n");
 }
 
-// ───────── 本地按角色卡指纹缓存提取结果 ─────────
+// ───────── 本地按角色卡指纹持久化保存、覆盖、删除与 JSON 备份 ─────────
 
 function loadCacheMap() {
   try {
@@ -348,10 +508,18 @@ export function getCachedCardAnalysis(fingerprint) {
 }
 
 export function saveCachedCardAnalysis(fingerprint, analysis) {
-  if (!fingerprint || !analysis) return;
+  if (!fingerprint || !analysis) return false;
   try {
     const map = loadCacheMap();
-    map[fingerprint] = { ...analysis, savedAt: Date.now() };
+    map[fingerprint] = {
+      analyzedBy: analysis.analyzedBy || "manual",
+      analyzedAt: analysis.analyzedAt || Date.now(),
+      roles: Array.isArray(analysis.roles) ? analysis.roles : [],
+      cleanProfile: String(analysis.cleanProfile || ""),
+      cleanScenario: String(analysis.cleanScenario || ""),
+      strippedNotes: String(analysis.strippedNotes || ""),
+      savedAt: Date.now(),
+    };
     const keys = Object.keys(map);
     if (keys.length > MAX_CACHED_CARDS) {
       keys
@@ -360,7 +528,76 @@ export function saveCachedCardAnalysis(fingerprint, analysis) {
         .forEach((k) => delete map[k]);
     }
     localStorage.setItem(CACHE_KEY, JSON.stringify(map));
+    return true;
   } catch {
-    // ignore storage quota errors
+    return false;
   }
+}
+
+export function deleteCachedCardAnalysis(fingerprint) {
+  if (!fingerprint) return false;
+  try {
+    const map = loadCacheMap();
+    if (!map[fingerprint]) return false;
+    delete map[fingerprint];
+    localStorage.setItem(CACHE_KEY, JSON.stringify(map));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function exportCardAnalysisJson(cardName, roleBoard) {
+  return JSON.stringify(
+    {
+      format: "coop-link-roles-v1",
+      cardName: String(cardName || "未命名角色卡"),
+      fingerprint: String(roleBoard?.fingerprint || ""),
+      exportedAt: new Date().toISOString(),
+      analysis: {
+        analyzedBy: roleBoard?.analyzedBy || "manual",
+        roles: Array.isArray(roleBoard?.roles) ? roleBoard.roles : [],
+        cleanProfile: String(roleBoard?.cleanProfile || ""),
+        cleanScenario: String(roleBoard?.cleanScenario || ""),
+        strippedNotes: String(roleBoard?.strippedNotes || ""),
+      },
+    },
+    null,
+    2
+  );
+}
+
+export function parseImportedCardAnalysisJson(rawText) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(rawText || ""));
+  } catch {
+    throw new Error("导入失败：不是合法的 JSON 文件。");
+  }
+  const src = parsed?.analysis && typeof parsed.analysis === "object" ? parsed.analysis : parsed;
+  if (!src || !Array.isArray(src.roles) || src.roles.length === 0) {
+    throw new Error("导入失败：JSON 中缺少有效的人物列表（roles）。");
+  }
+  const roles = src.roles
+    .slice(0, 30)
+    .map((r, i) => ({
+      id: String(r?.id || `r${i + 1}`).slice(0, 24),
+      name: String(r?.name || `人物 ${i + 1}`).trim().slice(0, 60),
+      summary: String(r?.summary || "").trim().slice(0, 240),
+      tone: String(r?.tone || "").trim().slice(0, 140),
+      secret: String(r?.secret || "").trim().slice(0, 200),
+      goal: String(r?.goal || "").trim().slice(0, 200),
+    }))
+    .filter((r) => r.name);
+  if (roles.length === 0) {
+    throw new Error("导入失败：人物列表为空。");
+  }
+  return {
+    analyzedBy: String(src.analyzedBy || "import"),
+    analyzedAt: Date.now(),
+    roles,
+    cleanProfile: String(src.cleanProfile || "").trim(),
+    cleanScenario: String(src.cleanScenario || "").trim(),
+    strippedNotes: String(src.strippedNotes || "已从本地 JSON 导入人物设定").trim().slice(0, 220),
+  };
 }

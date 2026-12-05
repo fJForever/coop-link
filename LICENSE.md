@@ -1,7 +1,7 @@
 # COOP·LINK 酒馆联机 · 使用许可
 
 > 整理于 2026-12-05 ｜ 条款内容与仓库根目录的 `LICENSE` 完全一致，仅做 Markdown 排版
-> 适用对象：本仓库的全部源码与配套文件（SillyTavern 扩展前端、全游玩剧场与人物提取、悬浮球与小手机 UI、端到端加密与同步协议、Cloudflare Workers 盲中转与手机免装伴侣页）
+> 适用对象：本仓库的全部源码与配套文件（SillyTavern 扩展前端、全游玩剧场与人物提取、悬浮球与场控小窗 UI、端到端加密与同步协议、Cloudflare Workers 盲中转与手机免装伴侣页）
 
 ---
 
@@ -9,7 +9,7 @@
 
 **Copyright (c) 2026 fJForever（作者）**
 
-本仓库的全部源码与配套文件（SillyTavern 扩展前端、全游玩剧场与人物提取、悬浮球与小手机 UI、端到端加密与同步协议、Cloudflare Workers 盲中转与手机免装伴侣页）均为作者原创。
+本仓库的全部源码与配套文件（SillyTavern 扩展前端、全游玩剧场与人物提取、悬浮球与场控小窗 UI、端到端加密与同步协议、Cloudflare Workers 盲中转与手机免装伴侣页）均为作者原创。
 
 ---
 

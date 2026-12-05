@@ -30,14 +30,18 @@ import { HostEngine } from "../src/host-engine.js";
 import { GuestEngine } from "../src/guest-engine.js";
 import { generateQrMatrix, renderQrSvg } from "../src/qrcode.js";
 import {
+  applyCardRegexScripts,
   exportChatToMarkdown,
   renderStoryMessageHtml,
   splitHtmlBlocks,
 } from "../src/story-renderer.js";
 import {
   buildRoleCastPrompt,
+  detectMissingOpeningRoles,
   drawSpiceOffers,
+  exportCardAnalysisJson,
   parseAnalyzedCardJson,
+  parseImportedCardAnalysisJson,
   quickExtractRolesFromCard,
 } from "../src/card-analyzer.js";
 import {
@@ -133,6 +137,22 @@ async function runUnitTests() {
   const exportedMd = exportChatToMarkdown([{ name: "COOP LINK", mes: mixedMes }], "测试剧场");
   assert.ok(exportedMd.includes("# 测试剧场") && exportedMd.includes("剧情第一段") && !exportedMd.includes("内部思考"));
 
+  // 校验正则驱动状态栏（含 {{match}} + <StatusPlaceHolderImpl/>）、完整 <!DOCTYPE html> 文档与 <style>+<div>+<script> 合并
+  const regexRendered = renderStoryMessageHtml("正文。<status>HP:88</status><StatusPlaceHolderImpl/>", {
+    renderHtmlBlocks: true,
+    regexScripts: [
+      { findRegex: "/<status>([\\s\\S]*?)<\\/status>/g", replaceString: "<div class=\"st\">$1</div>", placement: [2] },
+      { findRegex: "/<StatusPlaceHolderImpl\\s*\\/?>/g", replaceString: "<section class=\"mvu\">MVU_OK</section>", placement: [2] },
+    ],
+  });
+  assert.ok(regexRendered.includes("stc-sandbox-frame") && regexRendered.includes("HP:88") && regexRendered.includes("MVU_OK"));
+  const fullDocRendered = renderStoryMessageHtml("前文\n<!DOCTYPE html><html><head><style>.a{color:red}</style></head><body><div class=\"a\">FULL_DOC</div></body></html>", { renderHtmlBlocks: true });
+  assert.ok(fullDocRendered.includes("stc-sandbox-frame") && fullDocRendered.includes("FULL_DOC") && !fullDocRendered.includes("#__root"));
+  const mergedScriptBlocks = splitHtmlBlocks("<style>.x{color:red}</style>\n<!-- note -->\n<div id=\"x\">1</div>\n<script>window.ok=1;</script>");
+  assert.equal(mergedScriptBlocks.filter((b) => b.t === "html").length, 1);
+  assert.ok(mergedScriptBlocks[0].v.includes("<style>") && mergedScriptBlocks[0].v.includes("<script>"));
+  assert.equal(applyCardRegexScripts("abc", [{ findRegex: "/b/", replaceString: "[{{match}}]" }]), "a[b]c");
+
   // 校验 v0.4.1 提取人物 + 去前端代码 + 选角静默注入 + 私密加料抽卡 + 默认油画主题（日/夜）与 LINK 奶白家族
   assert.equal(DEFAULT_THEME, "impasto");
   assert.ok(THEME_LABELS["impasto-night"]);
@@ -162,14 +182,41 @@ async function runUnitTests() {
   );
   assert.equal(parsedAi.analyzedBy, "ai");
   assert.equal(parsedAi.roles[0].secret, "隐瞒森林诅咒");
-  const castPrompt = buildRoleCastPrompt({
-    injectEnabled: true,
-    useCleanProfile: true,
-    cleanProfile: "纯净设定",
-    roles: parsedAi.roles,
-    claims: { host: { roleId: "r1", roleName: "Seraphina", playerLabel: "房主" } },
-  });
+  const castPrompt = buildRoleCastPrompt(
+    {
+      injectEnabled: true,
+      useCleanProfile: true,
+      cleanProfile: "纯净设定",
+      roles: [
+        ...parsedAi.roles,
+        { id: "r2", name: "艾琳（药剂师）", summary: "边境药剂师", tone: "傲娇", secret: "藏着解药", goal: "观察旅人" },
+      ],
+      claims: {
+        host: { roleId: "r1", roleName: "Seraphina", playerLabel: "房主" },
+        ai: { roleId: "r2", roleName: "艾琳（药剂师）", playerLabel: "AI" },
+      },
+    },
+    { chat: [{ mes: "Seraphina 微笑着递来一杯热茶。" }] }
+  );
   assert.ok(castPrompt.includes("Seraphina") && castPrompt.includes("隐瞒森林诅咒") && castPrompt.includes("纯净设定"));
+  assert.ok(castPrompt.includes("未出场人物自然入场指引") && castPrompt.includes("艾琳"));
+  // 一旦艾琳出场，自然入场指引自动消失
+  const afterEntrance = buildRoleCastPrompt(
+    {
+      injectEnabled: true,
+      roles: [{ id: "r2", name: "艾琳（药剂师）", summary: "药剂师" }],
+      claims: { host: { roleId: "r2", roleName: "艾琳（药剂师）", playerLabel: "房主" } },
+    },
+    { chat: [{ mes: "门吱呀一声推开，艾琳背着药箱走了进来。" }] }
+  );
+  assert.ok(!afterEntrance.includes("未出场人物自然入场指引"));
+  assert.equal(detectMissingOpeningRoles({ roles: [{ id: "r2", name: "艾琳" }], claims: { host: { roleId: "r2" } } }, "空房间").length, 1);
+
+  // 校验本地人物库 JSON 导出与导入闭环
+  const exportedJson = exportCardAnalysisJson("Seraphina", { fingerprint: "fp1", analyzedBy: "ai", roles: parsedAi.roles, cleanProfile: "纯净设定" });
+  const importedBack = parseImportedCardAnalysisJson(exportedJson);
+  assert.equal(importedBack.roles[0].name, "Seraphina");
+  assert.equal(importedBack.cleanProfile, "纯净设定");
   assert.equal(drawSpiceOffers(3).length, 3);
 
   // 校验合一根目录结构（同时满足 SillyTavern 原生扩展导入与 Cloudflare 官方网页一键部署）
@@ -315,7 +362,7 @@ async function runLiveRelayTests(baseHttpUrl) {
   const compJs = await compJsRes.text();
   assert.ok(compJs.includes("PBKDF2"));
 
-  // 4.1.5 校验小手机内四维节点体检（HTTP + WSS 握手 + 伴侣页 + E2EE）
+  // 4.1.5 校验场控小窗内四维节点体检（HTTP + WSS 握手 + 伴侣页 + E2EE）
   const diag = await probeRelayDiagnostics(baseHttpUrl);
   assert.equal(diag.ok, true, `Diagnostics should pass: ${diag.summary} ${diag.diagnosis}`);
   assert.equal(diag.httpOk, true);

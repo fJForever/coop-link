@@ -109,27 +109,70 @@ function splitUtf8(str, maxBytes = MAX_CHUNK_BYTES) {
   return out;
 }
 
-// ───────── 安全沙盒 HTML 状态栏渲染 ─────────
+// ───────── 安全沙盒 HTML 状态栏渲染（支持卡内 Regex + 完整 HTML/Style/Script/SVG） ─────────
 let frameSeq = 0;
 window.addEventListener("message", (ev) => {
   const d = ev?.data;
   if (!d || d.type !== "st-coop-comp-h" || !d.id) return;
   const f = document.querySelector(`iframe.sandbox-frame[data-fid="${String(d.id).replace(/[^A-Za-z0-9_-]/g, "")}"]`);
-  if (f) f.style.height = `${Math.max(36, Math.min(1400, Number(d.h) || 80))}px`;
+  if (f) f.style.height = `${Math.max(36, Math.min(2400, Number(d.h) || 80))}px`;
 });
+
+function applyCardRegex(rawText, regexScripts) {
+  const list = Array.isArray(regexScripts) ? regexScripts : [];
+  if (!list.length) return String(rawText ?? "");
+  let out = String(rawText ?? "");
+  for (const rx of list) {
+    if (!rx || rx.disabled || rx.promptOnly || !rx.findRegex) continue;
+    if (Array.isArray(rx.placement) && rx.placement.length && !rx.placement.includes(2)) continue;
+    const s = String(rx.findRegex);
+    let re = null;
+    try {
+      if (s.startsWith("/") && s.lastIndexOf("/") > 0) {
+        const last = s.lastIndexOf("/");
+        re = new RegExp(s.slice(1, last), s.slice(last + 1) || "g");
+      } else {
+        re = new RegExp(s, "g");
+      }
+    } catch { continue; }
+    const tpl = String(rx.replaceString ?? "");
+    const trims = Array.isArray(rx.trimStrings) ? rx.trimStrings.filter(Boolean) : [];
+    try {
+      out = out.replace(re, (...args) => {
+        let match = args[0] || "";
+        for (const t of trims) match = match.replaceAll(String(t), "");
+        return tpl
+          .replace(/\{\{match\}\}/gi, () => match)
+          .replace(/\$(\d+)/g, (_, n) => {
+            const i = Number.parseInt(n, 10);
+            return i > 0 && i < args.length - 2 ? String(args[i] ?? "") : "";
+          });
+      });
+    } catch {}
+  }
+  return out;
+}
 
 function buildSandboxFrame(snippet, inkColor) {
   const fid = `cf_${++frameSeq}_${Math.random().toString(36).slice(2, 6)}`;
-  const doc =
-    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<style>html,body{margin:0;padding:0;background:transparent;color:${inkColor};font:14px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}#__r{display:flow-root}img{max-width:100%;height:auto;border-radius:10px}</style>` +
-    `</head><body><div id="__r">${snippet}</div>` +
-    `<script>(function(){var r=document.getElementById("__r");function s(){var h=Math.ceil((r?r.getBoundingClientRect().height:document.body.scrollHeight)+6);parent.postMessage({type:"st-coop-comp-h",id:"${fid}",h:h},"*");}window.addEventListener("load",s);if(window.ResizeObserver&&r)new ResizeObserver(s).observe(r);setTimeout(s,40);setTimeout(s,240);})();<\/script></body></html>`;
+  const raw = String(snippet || "");
+  const bridge = `<script>(function(){function s(){var r=document.getElementById("__r")||document.body;var h=Math.ceil(Math.max(r?r.getBoundingClientRect().height:0,document.body?document.body.scrollHeight:0,document.documentElement?document.documentElement.scrollHeight:0)+6);if(h>0)parent.postMessage({type:"st-coop-comp-h",id:"${fid}",h:h},"*");}window.addEventListener("load",s);if(window.ResizeObserver){var t=document.getElementById("__r")||document.body;if(t)new ResizeObserver(s).observe(t);}setTimeout(s,40);setTimeout(s,260);setTimeout(s,700);})();<\/script>`;
+  let doc;
+  if (/<!doctype\s+html\b|<html\b/i.test(raw)) {
+    doc = raw;
+    if (/<\/head>/i.test(doc)) doc = doc.replace(/<\/head>/i, `<style>html,body{margin:0;background:transparent;overflow-x:hidden;}</style></head>`);
+    doc = /<\/body>/i.test(doc) ? doc.replace(/<\/body>/i, `${bridge}</body>`) : `${doc}${bridge}`;
+  } else {
+    doc =
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      `<style>html,body{margin:0;padding:0;background:transparent;color:${inkColor};font:14px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}#__r{display:flow-root}img{max-width:100%;height:auto;border-radius:10px}</style>` +
+      `</head><body><div id="__r">${raw}</div>${bridge}</body></html>`;
+  }
   return `<iframe class="sandbox-frame" data-fid="${fid}" sandbox="allow-scripts" scrolling="no" style="height:80px" srcdoc="${esc(doc)}"></iframe>`;
 }
 
 function splitHtmlBlocks(raw) {
-  const openRe = /<(style|div|table|section|details|figure|article|img)\b[^>]*>/gi;
+  const openRe = /<!doctype\s+html\b[^>]*>|<(html|style|script|div|table|section|details|figure|article|main|header|footer|aside|nav|fieldset|form|svg|canvas|img)\b[^>]*>/gi;
   const out = [];
   let pos = 0;
   while (pos < raw.length) {
@@ -137,39 +180,70 @@ function splitHtmlBlocks(raw) {
     const m = openRe.exec(raw);
     if (!m) { out.push({ t: "text", v: raw.slice(pos) }); break; }
     if (m.index > pos) out.push({ t: "text", v: raw.slice(pos, m.index) });
-    const tag = m[1].toLowerCase();
-    if (tag === "img") { out.push({ t: "html", v: m[0] }); pos = openRe.lastIndex; continue; }
+    if (/^<!doctype\s+html/i.test(m[0])) {
+      const closeIdx = raw.search(/<\/html\s*>/i);
+      if (closeIdx >= m.index) {
+        const end = raw.indexOf(">", closeIdx) + 1;
+        out.push({ t: "html", v: raw.slice(m.index, end), kind: "doc" });
+        pos = end;
+        continue;
+      }
+      pos = openRe.lastIndex;
+      continue;
+    }
+    const tag = String(m[1] || "").toLowerCase();
+    if (tag === "img") { out.push({ t: "html", v: m[0], kind: "block" }); pos = openRe.lastIndex; continue; }
     let scan = openRe.lastIndex;
+    if (tag === "style" || tag === "script") {
+      const cre = new RegExp(`<\\/${tag}\\s*>`, "gi");
+      cre.lastIndex = scan;
+      const cm = cre.exec(raw);
+      if (!cm) { out.push({ t: "text", v: raw.slice(m.index) }); break; }
+      out.push({ t: "html", v: raw.slice(m.index, cre.lastIndex), kind: tag });
+      pos = cre.lastIndex;
+      continue;
+    }
     let depth = 1;
     const re = new RegExp(`<(\\/?)${tag}\\b[^>]*>`, "gi");
     re.lastIndex = scan;
     let tm;
     while ((tm = re.exec(raw)) !== null) {
-      depth += tm[1] === "/" ? -1 : 1;
+      if (tm[1] === "/") depth -= 1;
+      else if (!/\/\s*>$/.test(tm[0])) depth += 1;
       if (depth === 0) { scan = re.lastIndex; break; }
     }
     if (depth > 0) { out.push({ t: "text", v: raw.slice(m.index) }); break; }
-    out.push({ t: "html", v: raw.slice(m.index, scan), isStyle: tag === "style" });
+    out.push({ t: "html", v: raw.slice(m.index, scan), kind: "block" });
     pos = scan;
   }
   const merged = [];
   for (let i = 0; i < out.length; i++) {
-    if (out[i].isStyle && i + 1 < out.length && out[i + 1].t === "html") {
-      out[i + 1].v = out[i].v + out[i + 1].v;
-    } else if (!out[i].isStyle) {
-      merged.push(out[i]);
+    const cur = out[i];
+    if (cur.t === "text" && !cur.v.replace(/<!--[\s\S]*?-->/g, "").trim()) {
+      const prev = merged[merged.length - 1];
+      const next = out[i + 1];
+      if (prev && prev.t === "html" && next && next.t === "html") { prev.v += cur.v; continue; }
     }
+    if (cur.t === "html") {
+      const prev = merged[merged.length - 1];
+      if (prev && prev.t === "html" && prev.kind !== "doc" && cur.kind !== "doc") {
+        prev.v += cur.v;
+        if (cur.kind === "block") prev.kind = "block";
+        continue;
+      }
+    }
+    merged.push({ ...cur });
   }
-  return merged;
+  return merged.filter((item) => !(item.t === "html" && (item.kind === "style" || item.kind === "script")));
 }
 
 function renderRichText(raw, renderHtml) {
-  let cleaned = String(raw || "")
+  const src = renderHtml ? applyCardRegex(raw, S.regexScripts) : String(raw || "");
+  let cleaned = src
     .replace(/<UpdateVariable[\s\S]*?<\/UpdateVariable>/gi, "")
-    .replace(/<thinking[\s\S]*?<\/thinking>/gi, "")
-    .replace(/<thought[\s\S]*?<\/thought>/gi, "")
+    .replace(/<(thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/<StatusPlaceHolderImpl\s*\/?>/gi, "");
-  if (!renderHtml) cleaned = cleaned.replace(/<status[\s\S]*?<\/status>/gi, "");
+  if (!renderHtml) cleaned = cleaned.replace(/<status\b[^>]*>[\s\S]*?<\/status>/gi, "");
   cleaned = cleaned.trim();
   if (!cleaned) return "<p>（空）</p>";
 
@@ -189,12 +263,16 @@ function renderRichText(raw, renderHtml) {
 
   const ink = getComputedStyle(document.documentElement).getPropertyValue("--paper-ink").trim() || "#2a1820";
   const parts = [];
-  const fencedRe = /```html\s*([\s\S]*?)```/gi;
+  const fencedRe = /```([a-zA-Z0-9_-]*)\s*\n?([\s\S]*?)```/gi;
+  const htmlStartRe = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html\b|<(?:html|style|script|div|table|section|details|figure|article|main|header|footer|aside|nav|fieldset|form|svg|canvas)\b)/i;
   let last = 0;
   let m;
   while ((m = fencedRe.exec(cleaned)) !== null) {
+    const lang = String(m[1] || "").toLowerCase();
+    const body = m[2] || "";
+    if (!(lang === "html" || lang === "htm" || lang === "svg" || (!lang && htmlStartRe.test(body)))) continue;
     if (m.index > last) parts.push({ t: "text", v: cleaned.slice(last, m.index) });
-    parts.push({ t: "html", v: m[1] });
+    parts.push({ t: "html", v: body });
     last = fencedRe.lastIndex;
   }
   if (last < cleaned.length) parts.push({ t: "text", v: cleaned.slice(last) });
@@ -217,6 +295,7 @@ const S = {
   relayBase: "",
   hostPeerId: null,
   characterName: "",
+  regexScripts: [],
   mode: "alt",
   busy: false,
   approvalPending: false,
@@ -450,6 +529,7 @@ function handlePayload(p, from) {
       S.mode = p.mode || "alt";
       S.busy = Boolean(p.busy);
       S.characterName = p.characterName || "";
+      S.regexScripts = Array.isArray(p.characterProfile?.regexScripts) ? p.characterProfile.regexScripts : [];
       S.members = p.members || [];
       S.batchQueue = p.batchQueue || [];
       if (Array.isArray(p.privateChat)) S.privateChat = p.privateChat;

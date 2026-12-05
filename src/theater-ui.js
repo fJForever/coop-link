@@ -2,11 +2,17 @@
 // 打开脚本即可完整游玩酒馆核心功能：看剧 + 沙盒状态栏 + 切刷/换一段/编辑/删除 + 提取人物与认领 + 角色卡海报墙 + 联机合交 + 双人私聊 + 导演台
 
 import { renderQrSvg } from "./qrcode.js";
-import { DIRECTOR_TASTES, drawSpiceOffers } from "./card-analyzer.js";
+import {
+  DIRECTOR_TASTES,
+  detectMissingOpeningRoles,
+  drawSpiceOffers,
+  extractActiveCharacterPayload,
+} from "./card-analyzer.js";
 import {
   escapeHtml,
   exportChatToMarkdown,
   installSandboxResizeListener,
+  mirrorLiveSTFloorDom,
   renderStoryMessageHtml,
 } from "./story-renderer.js";
 import {
@@ -51,6 +57,7 @@ export class TheaterUI {
     this.lastSeenPrivateCount = 0;
     this.showBigPortrait = false;
     this.showAddRole = false;
+    this.editingRoleId = "";
     this.showCleanProfile = false;
     this.spiceOffers = [];
     this.mobileDrawerOpen = false;
@@ -238,7 +245,7 @@ export class TheaterUI {
         <div class="stc-th-top-r">
           <button type="button" class="stc-icon-btn" data-th-act="open-settings" title="打开设置页（换肤 / 云端中转 / 悬浮球 / 角色名）">⚙</button>
           <button type="button" class="stc-icon-btn" data-th-act="toggle-dn" title="快切 ☀ 日间 / ☾ 黑夜">☾</button>
-          <button type="button" class="stc-btn soft xs" data-th-act="to-phone" title="缩回可拖拽小手机悬浮窗">📱 小手机</button>
+          <button type="button" class="stc-btn soft xs" data-th-act="to-phone" title="缩回可拖拽场控小窗">🎛️ 场控小窗</button>
           <button type="button" class="stc-icon-btn" data-th-act="close" title="回到酒馆原界面">×</button>
         </div>
       </header>
@@ -483,6 +490,8 @@ export class TheaterUI {
 
     const startIdx = this.showAllFloors || chat.length <= RECENT_WINDOW ? 0 : chat.length - RECENT_WINDOW;
     const computedPaperInk = getComputedStyle(this.el).getPropertyValue("--stc-paper-ink").trim() || "#2b1f1a";
+    const activeCardPayload = extractActiveCharacterPayload(ctx);
+    const activeRegexScripts = activeCardPayload?.regexScripts || this.state.hostCharacterProfile?.regexScripts || [];
 
     // 找到最后一条 AI 消息，用来挂切刷控件
     let lastAiIdx = -1;
@@ -520,11 +529,12 @@ export class TheaterUI {
       const bodyHtml = renderStoryMessageHtml(msg.mes || "", {
         renderHtmlBlocks: this.renderHtmlBlocks,
         paperInk: computedPaperInk,
+        regexScripts: activeRegexScripts,
       });
 
       const swipes = Array.isArray(msg.swipes) ? msg.swipes : [];
       const swipeId = Number.isInteger(msg.swipe_id) ? msg.swipe_id : 0;
-      const showSwipe = canModify && !isUser && i === lastAiIdx;
+      const showSwipe = canModify && !isUser && (i === lastAiIdx || (i === 0 && swipes.length > 1));
 
       const opsHtml = canModify
         ? `<div class="stc-th-msg-ops">
@@ -547,7 +557,7 @@ export class TheaterUI {
               <span class="stc-th-user-name">#${i + 1} · ${speaker}</span>
               ${opsHtml}
             </div>
-            <div class="stc-th-rich">${bodyHtml}</div>
+            <div class="stc-th-rich" data-rich-floor="${i}">${bodyHtml}</div>
           </article>`;
       } else {
         html += `
@@ -556,12 +566,23 @@ export class TheaterUI {
               <span class="stc-th-who-pill">${speaker} · #${i + 1}</span>
               ${opsHtml}
             </div>
-            <div class="stc-th-rich">${bodyHtml}</div>
+            <div class="stc-th-rich" data-rich-floor="${i}">${bodyHtml}</div>
           </article>`;
       }
     }
 
     listEl.innerHTML = html;
+
+    // 开启状态栏渲染时，优先活体镜像酒馆原生已渲染 DOM（完整复活全局/卡内正则与酒馆助手/MVU 交互状态栏）
+    if (this.renderHtmlBlocks) {
+      listEl.querySelectorAll("[data-rich-floor]").forEach((richEl) => {
+        const floorIdx = Number.parseInt(richEl.dataset.richFloor ?? "-1", 10);
+        if (floorIdx >= 0 && floorIdx !== this.editingIdx) {
+          mirrorLiveSTFloorDom(floorIdx, richEl);
+        }
+      });
+    }
+
     this.bindStoryRowEvents(listEl);
 
     if (scrollToBottom) {
@@ -686,14 +707,21 @@ export class TheaterUI {
     const roles = Array.isArray(board.roles) ? board.roles : [];
     const claims = board.claims && typeof board.claims === "object" ? board.claims : {};
     const mySlot = isGuest ? (s.myPeerId || "") : "host";
+    const ctx = this.getContext?.();
+    const openingText = Array.isArray(ctx?.chat) && ctx.chat[0] ? String(ctx.chat[0].mes || "") : "";
+    const missingInOpening = !isGuest && roles.length > 0 ? detectMissingOpeningRoles(board, openingText) : [];
 
     const statusBadge = board.analyzing
       ? "⏳ AI 提取中…"
-      : board.analyzedBy === "ai"
-        ? `🤖 AI 提取 · ${roles.length} 位`
-        : roles.length > 0
-          ? `⚡ 极速提取 · ${roles.length} 位`
-          : "待提取";
+      : board.pendingSave
+        ? `✨ 预览中 · ${roles.length} 位`
+        : board.hasSaved
+          ? `💾 本地已存 · ${roles.length} 位`
+          : board.analyzedBy === "ai"
+            ? `🤖 AI 提取 · ${roles.length} 位`
+            : roles.length > 0
+              ? `⚡ 极速提取 · ${roles.length} 位`
+              : "待提取";
 
     wrap.innerHTML = `
       <div class="stc-card" style="gap:8px;">
@@ -734,14 +762,51 @@ export class TheaterUI {
             : `<div class="stc-guest-tip">房主提取人物后角色列表会端到端同步给你；点下方任意人物即可认领并查看你的专属秘密。</div>`
         }
         ${
+          !isGuest && board.pendingSave
+            ? `<div class="stc-save-banner">
+                <div class="stc-save-banner-txt">
+                  <b>✨ 人物设定已更新（预览中）</b>
+                  <span>${board.hasSaved ? "本地旧版人设仍安全保留，满意再覆盖保存；不满意可一键退回。" : "尚未写入本地人物库，满意可一键保存到本地。"}</span>
+                </div>
+                <div class="stc-role-btns">
+                  <button type="button" class="stc-btn pri xs" data-ov="save-board" style="flex:1;">💾 ${board.hasSaved ? "满意，覆盖保存到本地" : "保存到本地"}</button>
+                  ${board.canRevert ? `<button type="button" class="stc-btn xs" data-ov="revert-board">↩️ 退回旧版</button>` : ""}
+                </div>
+              </div>`
+            : ""
+        }
+        ${
+          !isGuest && roles.length > 0
+            ? `<div class="stc-role-lib-bar">
+                <span>${board.hasSaved ? "💾 本地已保存" : "📝 尚未存到本地"}</span>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  ${!board.pendingSave ? `<button type="button" class="stc-link-btn" data-ov="save-board">${board.hasSaved ? "覆盖保存" : "存到本地"}</button>` : ""}
+                  <button type="button" class="stc-link-btn" data-ov="export-board">📤 导出</button>
+                  <button type="button" class="stc-link-btn" data-ov="import-board">📥 导入</button>
+                  <input type="file" accept=".json,application/json" data-ov="import-file" style="display:none;" />
+                </div>
+              </div>`
+            : ""
+        }
+        ${
+          missingInOpening.length > 0
+            ? `<div class="stc-opening-banner">
+                <div class="stc-opening-ttl">💡 当前开场白中尚未出现：${escapeHtml(missingInOpening.map((r) => `「${r.name}」`).join("、"))}</div>
+                <div class="stc-opening-sub">默认保留原开场，下一轮已自动静默安排 TA 自然入场；也可以一键按已选人物重拍开场白（原开场保留在 ◀ 上一页候选）：</div>
+                <button type="button" class="stc-btn soft xs" data-ov="rewrite-opening" ${board.rewritingOpening ? "disabled" : ""}>${board.rewritingOpening ? "⏳ AI 正在按已选人物重拍开场白…" : "🎬 按已选人物重拍开场白（保留原开场）"}</button>
+              </div>`
+            : ""
+        }
+        ${
           this.showAddRole && !isGuest
             ? `<div class="stc-role-add-form">
-                <input class="stc-input" data-ov="add-name" type="text" placeholder="角色名（必填）" maxlength="60" />
+                <input class="stc-input" data-ov="add-name" type="text" placeholder="人物名（必填）" maxlength="60" />
                 <input class="stc-input" data-ov="add-summary" type="text" placeholder="一句话身份人设摘要" maxlength="200" />
+                <input class="stc-input" data-ov="add-tone" type="text" placeholder="性格与说话口吻（可选）" maxlength="120" />
                 <input class="stc-input" data-ov="add-secret" type="text" placeholder="隐藏心事 / 秘密（可选）" maxlength="160" />
                 <input class="stc-input" data-ov="add-goal" type="text" placeholder="本场互动目标（可选）" maxlength="160" />
                 <div class="stc-grid2">
-                  <button type="button" class="stc-btn pri xs" data-ov="save-role">添加角色</button>
+                  <button type="button" class="stc-btn pri xs" data-ov="save-role">添加人物</button>
                   <button type="button" class="stc-btn xs" data-ov="cancel-add-role">取消</button>
                 </div>
               </div>`
@@ -776,6 +841,22 @@ export class TheaterUI {
                     const aiClaimed = Boolean(claims.ai?.roleId === r.id);
                     const otherClaimers = claimEntries.filter(([slot]) => slot !== mySlot && slot !== "ai");
                     const cardCls = `stc-role-card${mine ? " is-mine" : ""}${!mine && otherClaimers.length ? " is-other" : ""}`;
+                    if (!isGuest && this.editingRoleId === r.id) {
+                      return `
+                        <div class="${cardCls}">
+                          <div class="stc-role-add-form" style="padding:0;border:0;background:transparent;">
+                            <input class="stc-input" data-re="name" type="text" value="${escapeHtml(r.name)}" placeholder="人物名" maxlength="60" />
+                            <input class="stc-input" data-re="summary" type="text" value="${escapeHtml(r.summary || "")}" placeholder="身份人设摘要" maxlength="240" />
+                            <input class="stc-input" data-re="tone" type="text" value="${escapeHtml(r.tone || "")}" placeholder="性格与口吻" maxlength="140" />
+                            <input class="stc-input" data-re="secret" type="text" value="${escapeHtml(r.secret || "")}" placeholder="隐藏秘密" maxlength="200" />
+                            <input class="stc-input" data-re="goal" type="text" value="${escapeHtml(r.goal || "")}" placeholder="本场目标" maxlength="200" />
+                            <div class="stc-grid2">
+                              <button type="button" class="stc-btn pri xs" data-role-edit-save="${escapeHtml(r.id)}">保存修改</button>
+                              <button type="button" class="stc-btn xs" data-role-edit-cancel>取消</button>
+                            </div>
+                          </div>
+                        </div>`;
+                    }
                     return `
                       <div class="${cardCls}">
                         <div class="stc-role-head">
@@ -784,6 +865,12 @@ export class TheaterUI {
                             ${mine ? `<span class="stc-role-badge mine">我演这个</span>` : ""}
                             ${otherClaimers.map(([, c]) => `<span class="stc-role-badge other">TA · ${escapeHtml(c.playerLabel || "搭档")}</span>`).join("")}
                             ${aiClaimed ? `<span class="stc-role-badge ai">🤖 AI 主演</span>` : ""}
+                            ${
+                              !isGuest
+                                ? `<button type="button" class="stc-mini-op" data-role-edit="${escapeHtml(r.id)}" title="编辑人设" style="height:20px;min-width:20px;font-size:10px;">✎</button>
+                                   <button type="button" class="stc-mini-op danger" data-role-del="${escapeHtml(r.id)}" title="移除人物" style="height:20px;min-width:20px;font-size:10px;">🗑</button>`
+                                : ""
+                            }
                           </div>
                         </div>
                         ${r.summary ? `<div class="stc-role-summary">${escapeHtml(r.summary)}</div>` : ""}
@@ -897,13 +984,74 @@ export class TheaterUI {
       this.actions.onAddManualRole?.({
         name,
         summary: wrap.querySelector('[data-ov="add-summary"]')?.value?.trim() || "",
+        tone: wrap.querySelector('[data-ov="add-tone"]')?.value?.trim() || "",
         secret: wrap.querySelector('[data-ov="add-secret"]')?.value?.trim() || "",
         goal: wrap.querySelector('[data-ov="add-goal"]')?.value?.trim() || "",
       });
     });
+    wrap.querySelectorAll('[data-ov="save-board"]').forEach((btn) => {
+      btn.addEventListener("click", () => this.actions.onSaveRoleBoard?.());
+    });
+    wrap.querySelector('[data-ov="revert-board"]')?.addEventListener("click", () => {
+      this.editingRoleId = "";
+      this.actions.onRevertRoleBoard?.();
+    });
+    wrap.querySelector('[data-ov="export-board"]')?.addEventListener("click", () => {
+      this.actions.onExportRoleBoard?.();
+    });
+    const importFileInput = wrap.querySelector('[data-ov="import-file"]');
+    wrap.querySelector('[data-ov="import-board"]')?.addEventListener("click", () => {
+      importFileInput?.click();
+    });
+    importFileInput?.addEventListener("change", async (ev) => {
+      const file = ev.target?.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        this.actions.onImportRoleBoard?.(text);
+      } finally {
+        importFileInput.value = "";
+      }
+    });
+    wrap.querySelector('[data-ov="rewrite-opening"]')?.addEventListener("click", () => {
+      this.actions.onRewriteOpening?.();
+    });
     wrap.querySelector('[data-ov="toggle-clean"]')?.addEventListener("click", () => {
       this.showCleanProfile = !this.showCleanProfile;
       this.renderOverviewPanel(wrap);
+    });
+    wrap.querySelectorAll("[data-role-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.editingRoleId = btn.dataset.roleEdit;
+        this.renderOverviewPanel(wrap);
+      });
+    });
+    wrap.querySelectorAll("[data-role-edit-cancel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.editingRoleId = "";
+        this.renderOverviewPanel(wrap);
+      });
+    });
+    wrap.querySelectorAll("[data-role-edit-save]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rid = btn.dataset.roleEditSave;
+        const cardEl = btn.closest(".stc-role-card");
+        if (!cardEl) return;
+        this.editingRoleId = "";
+        this.actions.onEditRole?.(rid, {
+          name: cardEl.querySelector('[data-re="name"]')?.value?.trim() || "",
+          summary: cardEl.querySelector('[data-re="summary"]')?.value?.trim() || "",
+          tone: cardEl.querySelector('[data-re="tone"]')?.value?.trim() || "",
+          secret: cardEl.querySelector('[data-re="secret"]')?.value?.trim() || "",
+          goal: cardEl.querySelector('[data-re="goal"]')?.value?.trim() || "",
+        });
+      });
+    });
+    wrap.querySelectorAll("[data-role-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (this.editingRoleId === btn.dataset.roleDel) this.editingRoleId = "";
+        this.actions.onDeleteRole?.(btn.dataset.roleDel);
+      });
     });
     wrap.querySelectorAll("[data-role-claim]").forEach((btn) => {
       btn.addEventListener("click", () => this.actions.onClaimRole?.(btn.dataset.roleClaim, "me"));
