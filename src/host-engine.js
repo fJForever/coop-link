@@ -14,7 +14,9 @@ import {
   formatDraftLine,
   getActiveCharacterName,
   getActiveCharacterProfile,
+  guardLeadingSlash,
   makePayload,
+  neutralizeGuestText,
   safeJsonClone,
 } from "./protocol.js";
 
@@ -22,15 +24,32 @@ const STREAM_THROTTLE_MS = 300;
 const COMMIT_SETTLE_MS = 150;
 const PATCH_SETTLE_MS = 150;
 const CHAT_CHANGE_SETTLE_MS = 220;
+const BUSY_WATCHDOG_MS = 5000;
 const MAX_REV_LOG = 60;
 const MAX_PRIVATE_CHAT = 80;
 const POKE_COOLDOWN_MS = 5000;
 const WHISPER_PROMPT_KEY = "st_coop_whisper";
+// 搭档来源字符串的长度上限（进入引擎时就中和 + 截断）
+const GUEST_TEXT_MAX = 4000;
+const GUEST_NAME_MAX = 32;
+const GUEST_WHISPER_MAX = 600;
+// 这些 MESSAGE_RECEIVED 不是 AI 回复（开场白 / 斜杠命令 / 扩展插入），不消费单轮小纸条
+const NON_REPLY_RECEIVE_TYPES = new Set(["first_message", "command", "extension"]);
 
 function messageSummarySig(msg) {
   if (!msg || typeof msg !== "object") return "";
   const mes = typeof msg.mes === "string" ? msg.mes : String(msg.mes ?? "");
   return `${msg.is_user ? 1 : 0}|${msg.name || ""}|${msg.send_date || ""}|${mes.length}|${mes.slice(0, 48)}`;
+}
+
+// ST 停止键（#mes_stop）是否可见：任何真正在跑的生成（含后台静默生成）都会显示它。
+// 返回 null 表示没有 DOM、无法判断。
+function isStStopButtonVisible() {
+  if (typeof document === "undefined") return null;
+  const el = document.getElementById("mes_stop");
+  if (!el) return null;
+  const display = typeof getComputedStyle === "function" ? getComputedStyle(el).display : el.style.display;
+  return display !== "none";
 }
 
 export class HostEngine {
@@ -52,10 +71,13 @@ export class HostEngine {
 
     this.guestProfiles = new Map(); // peerId -> { peerId, nickname, roleName, joinedAt }
     this.approvedPeers = new Set(); // 已审批通过的 peerId
+    this.kickedPeers = new Set(); // 本场被踢出的 peerId，重连一律拒绝
     this.pendingGuests = new Map(); // peerId -> { peerId, nickname, roleName, localRev, localCount, requestedAt }
     this.batchQueue = new Map(); // peerId -> { peerId, nickname, roleName, text, updatedAt }
     this.privateChat = []; // 双方加密私聊记录（仅内存，不进剧情）
     this.whispers = []; // 给 AI 递的隐藏小纸条（仅房主侧注入 Prompt）
+    this.whisperArmed = false; // 本轮真正的 AI 生成已开始，等回复落地后再销毁单轮小纸条
+    this.currentGenType = null; // 最近一次 GENERATION_STARTED 的类型（用于过滤代拟 / 静默生成的流式 token）
     this.roleBoard = null; // 提取人物角色板与认领状态
 
     // 增量同步环形日志与删除定位影子索引
@@ -81,6 +103,7 @@ export class HostEngine {
     this.patchTimers = new Map();
     this.committedFingerprints = new Map();
     this.chatChangeTimer = null;
+    this.busyWatchdogTimer = null;
   }
 
   start() {
@@ -100,10 +123,12 @@ export class HostEngine {
     this.clearAllTimers();
     this.guestProfiles.clear();
     this.approvedPeers.clear();
+    this.kickedPeers.clear();
     this.pendingGuests.clear();
     this.batchQueue.clear();
     this.privateChat = [];
     this.whispers = [];
+    this.whisperArmed = false;
     this.applyWhisperPromptToST();
     this.committedFingerprints.clear();
     this.revLog = [];
@@ -124,6 +149,7 @@ export class HostEngine {
   }
 
   isPeerApproved(peerId) {
+    if (this.kickedPeers.has(peerId)) return false;
     if (!this.requireApproval) return true;
     return this.approvedPeers.has(peerId);
   }
@@ -227,7 +253,7 @@ export class HostEngine {
     if (next) {
       // 开启审批时保留当前已在房间的搭档为已批准状态，仅拦截后续新入房者
       for (const peer of this.transport?.peers || []) {
-        if (peer.role === "guest" && !this.pendingGuests.has(peer.peerId)) {
+        if (peer.role === "guest" && !this.pendingGuests.has(peer.peerId) && !this.kickedPeers.has(peer.peerId)) {
           this.approvedPeers.add(peer.peerId);
         }
       }
@@ -280,10 +306,35 @@ export class HostEngine {
 
   kickGuest(peerId, reason = "已被房主移出房间") {
     const profile = this.guestProfiles.get(peerId);
+    // 中转只断连接不拉黑：记下被踢者，同一 peerId 重连时在 handleHello 直接拒绝
+    this.kickedPeers.add(peerId);
     this.approvedPeers.delete(peerId);
     this.pendingGuests.delete(peerId);
     this.guestProfiles.delete(peerId);
     const hadDraft = this.batchQueue.delete(peerId);
+
+    // 审批关闭时任何人凭邀请码都能直接进：自动打开审批（被踢者换个 peerId 重进也得等房主同意），
+    // 当前仍在房间的其他搭档直接视为已批准。不走 setRequireApproval，免得把还没断开的被踢者也批准了
+    let approvalTurnedOn = false;
+    if (!this.requireApproval) {
+      this.requireApproval = true;
+      approvalTurnedOn = true;
+      for (const peer of this.transport?.peers || []) {
+        if (peer.role === "guest" && !this.kickedPeers.has(peer.peerId) && !this.pendingGuests.has(peer.peerId)) {
+          this.approvedPeers.add(peer.peerId);
+        }
+      }
+    }
+
+    // 释放被踢者认领的角色
+    let claimDirty = false;
+    if (this.roleBoard?.claims && this.roleBoard.claims[peerId]) {
+      const claims = { ...this.roleBoard.claims };
+      delete claims[peerId];
+      this.roleBoard = { ...this.roleBoard, claims };
+      claimDirty = true;
+    }
+
     try {
       this.transport.sendKick(peerId, reason);
     } catch {
@@ -292,8 +343,14 @@ export class HostEngine {
     if (hadDraft) {
       this.broadcastBatchState();
     }
+    if (claimDirty) {
+      this.broadcastRoleBoard().catch(() => {});
+    }
     this.emitState();
-    this.notify("warning", `已将「${profile?.roleName || peerId}」移出房间。`);
+    this.notify(
+      "warning",
+      `已将「${profile?.roleName || peerId}」移出房间。${approvalTurnedOn ? "已自动开启入房审批，新加入的人需要你同意。" : ""}`
+    );
   }
 
   async pokeGuests() {
@@ -367,7 +424,11 @@ export class HostEngine {
       case MSG_KIND.POKE:
         if (!this.isPeerApproved(fromPeerId)) return;
         this.onPoke(payload);
-        this.notify("info", payload.message || `搭档「${payload.fromName || "搭档"}」戳了戳你！`);
+        this.notify(
+          "info",
+          String(payload.message || "").slice(0, 200) ||
+            `搭档「${String(payload.fromName || "搭档").slice(0, GUEST_NAME_MAX)}」戳了戳你！`
+        );
         return;
 
       case MSG_KIND.PRIVATE_CHAT:
@@ -412,13 +473,16 @@ export class HostEngine {
     const text = String(payload.text || payload.message?.text || "").trim().slice(0, 1500);
     if (!text) return;
     const profile = this.guestProfiles.get(fromPeerId);
+    // 私聊不进酒馆，只限长度和类型
+    const rawId = payload.message?.id;
     const entry = {
-      id: payload.message?.id || `pm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: typeof rawId === "string" && rawId ? rawId.slice(0, 64) : `pm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       fromPeerId,
       fromRole: "guest",
-      fromName: String(payload.fromName || payload.message?.fromName || profile?.roleName || "搭档").trim() || "搭档",
+      fromName:
+        String(payload.fromName || payload.message?.fromName || profile?.roleName || "搭档").trim().slice(0, GUEST_NAME_MAX) || "搭档",
       text,
-      ts: payload.message?.ts || Date.now(),
+      ts: Number.isFinite(payload.message?.ts) ? payload.message.ts : Date.now(),
     };
     this.pushPrivateMessage(entry);
     // 多人房间中顺便转发给其他已批准搭档，使所有成员私聊区保持一致
@@ -455,10 +519,11 @@ export class HostEngine {
   }
 
   async handleIncomingWhisper(payload, fromPeerId) {
-    const text = String(payload.text || "").trim().slice(0, 600);
+    // 小纸条走 setExtensionPrompt，每轮生成 ST 都会再做一次宏替换，进入引擎时就中和
+    const text = neutralizeGuestText(String(payload.text || "").trim(), GUEST_WHISPER_MAX).trim();
     if (!text) return;
     const profile = this.guestProfiles.get(fromPeerId);
-    const fromName = String(payload.fromName || profile?.roleName || "搭档").trim() || "搭档";
+    const fromName = neutralizeGuestText(String(payload.fromName || profile?.roleName || "搭档").trim(), GUEST_NAME_MAX).trim() || "搭档";
     const item = {
       id: `wh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       fromPeerId,
@@ -545,13 +610,31 @@ export class HostEngine {
     }
   }
 
+  /**
+   * 给某个搭档的角色板副本：每个角色的 secret / goal（界面写“仅你可见”）只保留他自己认领的那个，其余清空。
+   */
+  buildRoleBoardForPeer(peerId) {
+    if (!this.roleBoard) return null;
+    const board = safeJsonClone(this.roleBoard);
+    if (!board || typeof board !== "object") return null;
+    const myRoleId = board.claims?.[peerId]?.roleId;
+    if (Array.isArray(board.roles)) {
+      board.roles = board.roles.map((r) =>
+        r && typeof r === "object" && !(myRoleId && r.id === myRoleId) ? { ...r, secret: "", goal: "" } : r
+      );
+    }
+    return board;
+  }
+
   async broadcastRoleBoard(target = "all") {
     if (!this.roleBoard) return;
-    const payload = makePayload(MSG_KIND.ROLE_BOARD, { roleBoard: this.roleBoard }, this.rev);
-    if (target === "all") {
-      await this.sendToApproved(payload);
-    } else {
-      await this.safeSend(payload, target);
+    // 每人一份裁剪过的板子单独发，不能整板广播（会把所有人的秘密发给所有人）
+    const targets = target === "all" ? this.getApprovedGuestIds() : [target];
+    for (const peerId of targets) {
+      await this.safeSend(
+        makePayload(MSG_KIND.ROLE_BOARD, { roleBoard: this.buildRoleBoardForPeer(peerId) }, this.rev),
+        peerId
+      );
     }
   }
 
@@ -565,7 +648,8 @@ export class HostEngine {
       const role = this.roleBoard.roles.find((r) => r.id === roleId);
       if (!role) return;
       const profile = this.guestProfiles.get(fromPeerId);
-      const label = String(payload.playerLabel || profile?.nickname || "搭档").trim() || "搭档";
+      // playerLabel 会进 AI 角色分工提示词
+      const label = neutralizeGuestText(String(payload.playerLabel || profile?.nickname || "搭档").trim(), GUEST_NAME_MAX).trim() || "搭档";
       claims[fromPeerId] = { roleId: role.id, roleName: role.name, playerLabel: label };
       if (profile) {
         profile.roleName = role.name;
@@ -578,8 +662,15 @@ export class HostEngine {
   }
 
   async handleHello(payload, fromPeerId) {
-    const nickname = String(payload.nickname || "搭档").trim().slice(0, 32) || "搭档";
-    const roleName = String(payload.roleName || nickname).trim().slice(0, 32) || nickname;
+    // 被踢过的 peerId 用同一邀请码重连：直接拒绝，不再给全量同步
+    if (this.kickedPeers.has(fromPeerId)) {
+      await this.rejectGuest(fromPeerId, "你已被房主移出房间");
+      return;
+    }
+
+    // 名字会拼进发往酒馆的台词行，进入引擎时就中和
+    const nickname = neutralizeGuestText(String(payload.nickname || "搭档").trim(), GUEST_NAME_MAX).trim() || "搭档";
+    const roleName = neutralizeGuestText(String(payload.roleName || nickname).trim(), GUEST_NAME_MAX).trim() || nickname;
     const helloMeta = {
       peerId: fromPeerId,
       nickname,
@@ -637,7 +728,7 @@ export class HostEngine {
         batchQueue: this.getBatchQueueArray(),
         privateChat: this.privateChat.slice(-30),
         whisperSummary: this.getWhisperSummaryForGuests(),
-        roleBoard: this.roleBoard,
+        roleBoard: this.buildRoleBoardForPeer(fromPeerId),
       },
       this.rev
     );
@@ -739,13 +830,14 @@ export class HostEngine {
       return;
     }
 
-    const text = typeof payload.text === "string" ? payload.text.trim() : "";
+    // 搭档台词 / 名字会被塞进房主输入框发给酒馆：进入引擎时就中和宏、HTML、EJS
+    const text = typeof payload.text === "string" ? neutralizeGuestText(payload.text.trim(), GUEST_TEXT_MAX).trim() : "";
     if (!text) return;
 
     const profile = this.guestProfiles.get(fromPeerId);
     const settings = this.getSettings?.() || {};
-    const nickname = String(payload.nickname || profile?.nickname || "搭档").trim() || "搭档";
-    const roleName = String(payload.roleName || profile?.roleName || nickname).trim() || nickname;
+    const nickname = neutralizeGuestText(String(payload.nickname || profile?.nickname || "搭档").trim(), GUEST_NAME_MAX).trim() || "搭档";
+    const roleName = neutralizeGuestText(String(payload.roleName || profile?.roleName || nickname).trim(), GUEST_NAME_MAX).trim() || nickname;
 
     // 双人合交模式：暂存草稿队列，等房主发送时合并
     if (this.mode === COOP_MODE.BATCH) {
@@ -775,7 +867,8 @@ export class HostEngine {
       return;
     }
 
-    const formatted = formatDraftLine(settings.prefixTemplate, roleName, text);
+    // 房主模板若是 {text} / {role}：{text}，搭档能让整行以 / 开头被当斜杠命令执行
+    const formatted = guardLeadingSlash(formatDraftLine(settings.prefixTemplate, roleName, text));
     try {
       await this.injectAndSendMessage(formatted);
     } catch (err) {
@@ -817,7 +910,8 @@ export class HostEngine {
    * 双人合交：合并房主台词 + 搭档草稿队列，作为一条统一消息发往酒馆触发一次 AI。
    */
   async submitHostBatch(hostRawText) {
-    if (this.busy) {
+    // 先检查再清队列：生成中（含后台静默生成）拒绝时不能把搭档草稿丢掉
+    if (this.isHostSendBlocked()) {
       this.notify("warning", "AI 正在生成中，请等生成结束后再合交。");
       return false;
     }
@@ -838,7 +932,11 @@ export class HostEngine {
       entries.push(item);
     }
 
-    const combined = formatBatchCombined(entries, settings.prefixTemplate);
+    let combined = formatBatchCombined(entries, settings.prefixTemplate);
+    // 合并行里有搭档内容时不允许以 / 开头（房主独自一条时原样放行）
+    if (queued.length > 0) {
+      combined = guardLeadingSlash(combined);
+    }
     this.batchQueue.clear();
     this.emitState();
     await this.broadcastBatchState();
@@ -882,10 +980,16 @@ export class HostEngine {
 
     const textarea = document.getElementById("send_textarea");
     const hostText = textarea?.value?.trim() || "";
-    if (!hostText) return;
+    // 房主自己打的斜杠命令不合并，交给 ST 正常执行
+    if (!hostText || hostText.startsWith("/")) return;
 
     event.preventDefault();
     event.stopImmediatePropagation();
+    // 生成中先拦下并提示，不清空输入框（否则这句会被吞掉）
+    if (this.isHostSendBlocked()) {
+      this.notify("warning", "AI 正在生成中，请等生成结束后再合交。");
+      return;
+    }
     textarea.value = "";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
     this.submitHostBatch(hostText).catch((err) => {
@@ -898,18 +1002,32 @@ export class HostEngine {
     if (event.target?.id !== "send_textarea") return;
     if (event.key !== "Enter") return;
     if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+    // 尊重 ST「回车发送」设置：关闭时（含手机端默认）回车只是换行，不拦截
+    const ctx = this.getContext?.();
+    if (typeof ctx?.shouldSendOnEnter === "function" && !ctx.shouldSendOnEnter()) return;
 
     const textarea = event.target;
     const hostText = textarea?.value?.trim() || "";
-    if (!hostText) return;
+    // 房主自己打的斜杠命令不合并，交给 ST 正常执行
+    if (!hostText || hostText.startsWith("/")) return;
 
     event.preventDefault();
     event.stopImmediatePropagation();
+    // 生成中先拦下并提示，不清空输入框（否则这句会被吞掉）
+    if (this.isHostSendBlocked()) {
+      this.notify("warning", "AI 正在生成中，请等生成结束后再合交。");
+      return;
+    }
     textarea.value = "";
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
     this.submitHostBatch(hostText).catch((err) => {
       this.notify("error", `双人合交发送失败：${err?.message || err}`);
     });
+  }
+
+  // 房主侧是否不能发送：自己记录的 busy，或 ST 停止键可见（后台静默生成时 busy 不会置位，但 ST 一样会忽略发送）
+  isHostSendBlocked() {
+    return this.busy || isStStopButtonVisible() === true;
   }
 
   shouldInterceptHostSend() {
@@ -922,6 +1040,11 @@ export class HostEngine {
   }
 
   async injectAndSendMessage(formattedText, preserveHostDraft = true) {
+    // 静默生成等进行中时 ST 已标记 is_send_press，点发送会被直接忽略：
+    // 此时拒绝注入（外层会回 INJECT_FAILED），也不去覆盖房主输入框里的草稿
+    if (isStStopButtonVisible() === true) {
+      throw new Error("酒馆正在生成中（可能是后台静默生成），请稍候再发送。");
+    }
     this.isInjectingProgrammatically = true;
     try {
       if (this.injectAndSendOverride) {
@@ -971,16 +1094,30 @@ export class HostEngine {
       this.boundListeners.push([eventName, handler]);
     };
 
+    // 记录生成类型，供 STREAM_TOKEN_RECEIVED 过滤代拟 / 静默生成（dryRun 只是拼 prompt 数 token，不改写）
     add(et.GENERATION_STARTED, (type, _options, dryRun) => {
+      if (dryRun) return;
+      this.currentGenType = type ?? null;
+    });
+
+    // busy 不能挂 GENERATION_STARTED：ST 在拦截斜杠命令之前就发它，命令执行完直接 return，
+    // 停止键没显示过就不会有 GENERATION_ENDED → busy 永远卡住。改挂 GENERATION_AFTER_COMMANDS
+    // （1.12.6 起就有；没有这个事件的环境退回 STARTED）。
+    const genAfterCommands = et.GENERATION_AFTER_COMMANDS || et.GENERATION_STARTED;
+    add(genAfterCommands, (type, _options, dryRun) => {
       if (dryRun || type === "quiet" || type === "impersonate") return;
+      // clearChat 会把 extension_prompts 整个清空，每轮真正生成前重新挂一次小纸条，再标记“本轮已带上”
+      this.applyWhisperPromptToST();
+      this.whisperArmed = true;
       this.setBusy(true);
       this.resetStreamThrottle();
+      this.armBusyWatchdog();
     });
 
     add(et.GENERATION_ENDED, () => {
+      // 注意：ENDED 的真实含义是“停止键被隐藏”，静默生成、API 报错也会触发，不能在这里销毁小纸条
       this.flushStreamNow();
       this.setBusy(false);
-      this.consumeOnceWhispers();
     });
 
     add(et.GENERATION_STOPPED, () => {
@@ -990,6 +1127,8 @@ export class HostEngine {
 
     add(et.STREAM_TOKEN_RECEIVED, (accumulatedText) => {
       if (!this.active || typeof accumulatedText !== "string") return;
+      // 代拟 / 静默生成的流式内容不是 AI 剧情回复，不推给搭档
+      if (this.currentGenType === "impersonate" || this.currentGenType === "quiet") return;
       this.scheduleStreamChunk(accumulatedText);
     });
 
@@ -1001,8 +1140,13 @@ export class HostEngine {
       }
     });
 
-    add(et.MESSAGE_RECEIVED, (messageId) => {
+    add(et.MESSAGE_RECEIVED, (messageId, type) => {
       if (!this.active) return;
+      // 单轮小纸条：本轮生成带上了它、且真正的 AI 回复落地后才销毁
+      if (this.whisperArmed && !NON_REPLY_RECEIVE_TYPES.has(type)) {
+        this.whisperArmed = false;
+        this.consumeOnceWhispers();
+      }
       const idx = this.resolveMessageIndex(messageId);
       if (idx >= 0) {
         this.scheduleSettledCommit(idx);
@@ -1033,9 +1177,26 @@ export class HostEngine {
       }
     });
 
-    add(et.MESSAGE_DELETED, (arg) => {
+    // 删除候选（swipe）：只改这一楼的 swipes，按切刷补丁同步整楼。事件不存在的旧版本 add() 会跳过
+    add(et.MESSAGE_SWIPE_DELETED, (info) => {
       if (!this.active) return;
-      this.handleHostMessageDeleted(arg);
+      const idx = this.resolveMessageIndex(info && typeof info === "object" ? info.messageId : info);
+      if (idx >= 0) {
+        this.schedulePatch(PATCH_OP.SWIPE, idx);
+      }
+    });
+
+    add(et.MESSAGE_UPDATED, (messageId) => {
+      if (!this.active) return;
+      const idx = this.resolveMessageIndex(messageId);
+      if (idx >= 0) {
+        this.schedulePatch(PATCH_OP.EDIT, idx);
+      }
+    });
+
+    add(et.MESSAGE_DELETED, () => {
+      if (!this.active) return;
+      this.handleHostMessageDeleted();
     });
 
     add(et.CHAT_CHANGED, () => {
@@ -1044,6 +1205,14 @@ export class HostEngine {
       this.committedFingerprints.clear();
       this.revLog = [];
       this.resetStreamThrottle();
+      // 换聊天后旧下标的待发落盘 / 补丁计时器全部作废，否则会拿旧下标读新聊天的楼层发出去
+      for (const timer of this.commitTimers.values()) clearTimeout(timer);
+      this.commitTimers.clear();
+      for (const timer of this.patchTimers.values()) clearTimeout(timer);
+      this.patchTimers.clear();
+      // clearChat 已把 extension_prompts 清空：重新挂上小纸条；上一轮的“已带上”标记作废
+      this.whisperArmed = false;
+      this.applyWhisperPromptToST();
       if (this.chatChangeTimer) clearTimeout(this.chatChangeTimer);
       this.chatChangeTimer = setTimeout(() => {
         this.chatChangeTimer = null;
@@ -1084,8 +1253,10 @@ export class HostEngine {
   resolveMessageIndex(messageId) {
     const ctx = this.getContext?.();
     if (!ctx || !Array.isArray(ctx.chat) || ctx.chat.length === 0) return -1;
-    if (typeof messageId === "number" && Number.isInteger(messageId) && messageId >= 0 && messageId < ctx.chat.length) {
-      return messageId;
+    // ST 1.12.6–1.13.2 的 MESSAGE_EDITED / MESSAGE_UPDATED 传的是 DOM 属性里的字符串下标（如 "3"）
+    const id = typeof messageId === "string" && messageId.trim() !== "" ? Number(messageId) : messageId;
+    if (typeof id === "number" && Number.isInteger(id) && id >= 0 && id < ctx.chat.length) {
+      return id;
     }
     return ctx.chat.length - 1;
   }
@@ -1097,6 +1268,18 @@ export class HostEngine {
     if (this.getConnectedGuestCount() > 0) {
       this.sendToApproved(makePayload(MSG_KIND.HOST_BUSY, { busy: nextBusy }, this.rev));
     }
+  }
+
+  // 看门狗：未连 API、ping 失败等情况下 ST 会在显示停止键之前直接 return，也不发 GENERATION_ENDED。
+  // 几秒后若停止键仍不可见（真正的生成会一直显示它）而 busy 还挂着，就解除 busy。
+  armBusyWatchdog() {
+    if (this.busyWatchdogTimer) clearTimeout(this.busyWatchdogTimer);
+    this.busyWatchdogTimer = setTimeout(() => {
+      this.busyWatchdogTimer = null;
+      if (this.active && this.busy && isStStopButtonVisible() === false) {
+        this.setBusy(false);
+      }
+    }, BUSY_WATCHDOG_MS);
   }
 
   scheduleStreamChunk(text) {
@@ -1232,6 +1415,23 @@ export class HostEngine {
     const rawMsg = ctx.chat[msgIdx];
     if (!rawMsg) return;
 
+    // 先比对整份影子签名：除目标楼外还有别的楼变了（或楼层变少），单楼补丁会错位，改走全量同步
+    const prevSigs = this.shadowSigs;
+    const nextSigs = ctx.chat.map(messageSummarySig);
+    let othersChanged = nextSigs.length < prevSigs.length;
+    for (let i = 0; !othersChanged && i < prevSigs.length; i++) {
+      if (i !== msgIdx && prevSigs[i] !== nextSigs[i]) othersChanged = true;
+    }
+    if (othersChanged) {
+      this.forceFullResync();
+      return;
+    }
+    // 目标楼还没落盘广播过（影子里没有）：按新增楼层处理
+    if (msgIdx >= prevSigs.length) {
+      this.broadcastCommit(msgIdx);
+      return;
+    }
+
     const cloned = cloneChatMessage(rawMsg);
     if (!cloned) return;
     const chatMetadata = extractSafeChatMetadata(ctx);
@@ -1266,10 +1466,10 @@ export class HostEngine {
   }
 
   /**
-   * 兼容 SillyTavern 不同版本：MESSAGE_DELETED 有时传入剩余长度 chat.length，有时传入被删楼层下标。
-   * 通过比对 shadowSigs 精准定位被删区间 [msgIdx, msgIdx + deleteCount)；若结构变化复杂则安全回退 SYNC_FULL。
+   * ST 各版本的 MESSAGE_DELETED 传的都是剩余长度 chat.length（不是被删下标），参数不可用于定位。
+   * 只靠比对 shadowSigs 定位被删区间 [msgIdx, msgIdx + deleteCount)；定位不唯一就回退全量同步。
    */
-  handleHostMessageDeleted(arg) {
+  handleHostMessageDeleted() {
     const ctx = this.getContext?.();
     if (!ctx || !Array.isArray(ctx.chat)) return;
 
@@ -1278,7 +1478,12 @@ export class HostEngine {
     const deleteCount = prevSigs.length - nextSigs.length;
 
     if (deleteCount <= 0) {
-      this.refreshShadowSigs();
+      // 已广播过的楼层都没变（删的是还没落盘广播的新楼）：只刷新影子；否则说不清删了哪楼，走全量
+      if (prevSigs.every((sig, i) => sig === nextSigs[i])) {
+        this.refreshShadowSigs();
+      } else {
+        this.forceFullResync();
+      }
       return;
     }
 
@@ -1296,24 +1501,15 @@ export class HostEngine {
       }
     }
 
-    // 若 shadowSigs 尚未初始化但调用方显式传了删除下标
-    if (!contiguous && Number.isInteger(arg) && arg >= 0 && arg <= nextSigs.length && deleteCount === 1) {
-      diffIdx = arg;
-      contiguous = true;
+    // 影子签名过期等导致无法唯一定位：不能猜下标（曾把“删第 k 楼”广播成“删最后一楼”），直接全量同步
+    if (!contiguous) {
+      this.forceFullResync();
+      return;
     }
 
     this.committedFingerprints.clear();
     this.rev += 1;
     this.shadowSigs = nextSigs;
-
-    if (!contiguous) {
-      this.revLog = [];
-      this.emitState();
-      if (this.getConnectedGuestCount() > 0) {
-        this.sendFullSync("all");
-      }
-      return;
-    }
 
     const patchPayload = makePayload(
       MSG_KIND.MSG_PATCH,
@@ -1334,8 +1530,24 @@ export class HostEngine {
     }
   }
 
+  // 删除 / 编辑定位不唯一时：清空增量日志、rev+1、刷新影子签名，并给全员推全量快照
+  forceFullResync() {
+    this.committedFingerprints.clear();
+    this.revLog = [];
+    this.rev += 1;
+    this.refreshShadowSigs();
+    this.emitState();
+    if (this.getConnectedGuestCount() > 0) {
+      this.sendFullSync("all");
+    }
+  }
+
   clearAllTimers() {
     this.resetStreamThrottle();
+    if (this.busyWatchdogTimer) {
+      clearTimeout(this.busyWatchdogTimer);
+      this.busyWatchdogTimer = null;
+    }
     for (const timer of this.commitTimers.values()) clearTimeout(timer);
     this.commitTimers.clear();
     for (const timer of this.patchTimers.values()) clearTimeout(timer);
@@ -1355,7 +1567,8 @@ export class HostEngine {
     if (approvedIds.length === 0) return;
 
     const allGuestPeers = (this.transport?.peers || []).filter((p) => p.role === "guest");
-    if (!this.requireApproval || approvedIds.length === allGuestPeers.length) {
+    // 审批关闭时也可能有还没断开的被踢者在房间里，只有全员都算已批准才走 "all"
+    if (approvedIds.length === allGuestPeers.length) {
       await this.safeSend(payload, "all");
       return;
     }

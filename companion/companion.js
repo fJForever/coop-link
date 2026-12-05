@@ -3,6 +3,13 @@
 
 const CHUNK_KEY = "__stCoopChunk";
 const MAX_CHUNK_BYTES = 44 * 1024;
+// 分片重组上限（与插件 transport.js 一致）：防持口令者发大量永不完成的分组撑爆手机内存
+const MAX_CHUNK_PIECES = 256;
+const MAX_CHUNK_BUFFERS = 8;
+const MAX_CHUNK_BUFFER_CHARS = 12 * 1024 * 1024;
+const MAX_CHUNK_TOTAL_CHARS = 24 * 1024 * 1024;
+const CHUNK_TTL_MS = 30_000;
+const DECRYPT_TOAST_COOLDOWN_MS = 10_000;
 const TEXT_ENC = new TextEncoder();
 const TEXT_DEC = new TextDecoder();
 
@@ -313,6 +320,8 @@ const S = {
   reconnectTimer: null,
   reconnectAttempts: 0,
   chunks: new Map(),
+  rxQueue: Promise.resolve(),
+  lastDecryptToastAt: 0,
   lastPokeAt: 0,
 };
 
@@ -385,6 +394,66 @@ async function sendEncrypted(payload, to = "all") {
   }
 }
 
+function gcChunks() {
+  const now = Date.now();
+  for (const [k, e] of S.chunks) {
+    if (now - e.at > CHUNK_TTL_MS) S.chunks.delete(k);
+  }
+}
+
+function evictStalestChunk(exceptKey) {
+  let key = null;
+  let at = Infinity;
+  for (const [k, e] of S.chunks) {
+    if (k !== exceptKey && e.at < at) { at = e.at; key = k; }
+  }
+  if (key === null) return false;
+  S.chunks.delete(key);
+  return true;
+}
+
+// 分片重组：校验 idx / total / 单片长度，限制分组数与总量，30 秒没动静的分组丢弃
+function receiveChunk(from, c) {
+  gcChunks();
+  if (
+    !c || typeof c.id !== "string" || c.id.length > 64 ||
+    !Number.isInteger(c.idx) || !Number.isInteger(c.total) ||
+    c.total < 1 || c.total > MAX_CHUNK_PIECES || c.idx < 0 || c.idx >= c.total ||
+    // 发送端按 UTF-8 字节 <= 44KB 切片，字符串长度永远 <= UTF-8 字节数
+    typeof c.data !== "string" || c.data.length > MAX_CHUNK_BYTES
+  ) return null;
+
+  const bk = `${from}:${c.id}`;
+  let e = S.chunks.get(bk);
+  if (!e) {
+    while (S.chunks.size >= MAX_CHUNK_BUFFERS && evictStalestChunk(null)) { /* keep evicting */ }
+    e = { total: c.total, got: 0, chars: 0, parts: new Array(c.total), at: Date.now() };
+    S.chunks.set(bk, e);
+  } else if (e.total !== c.total) {
+    return null; // total 必须与首片一致
+  }
+  if (e.parts[c.idx] === undefined) {
+    e.parts[c.idx] = c.data;
+    e.got++;
+    e.chars += c.data.length;
+    if (e.chars > MAX_CHUNK_BUFFER_CHARS) { S.chunks.delete(bk); return null; }
+    let sum = 0;
+    for (const x of S.chunks.values()) sum += x.chars;
+    while (sum > MAX_CHUNK_TOTAL_CHARS && evictStalestChunk(bk)) {
+      sum = 0;
+      for (const x of S.chunks.values()) sum += x.chars;
+    }
+  }
+  e.at = Date.now();
+  if (e.got < e.total) return null;
+  S.chunks.delete(bk);
+  try {
+    return JSON.parse(e.parts.join(""));
+  } catch {
+    return null;
+  }
+}
+
 function sendHello(forceFull = false) {
   if (!S.hostPeerId) return;
   sendEncrypted(
@@ -421,14 +490,16 @@ function connectSocket(isReconnect = false) {
     }, 25_000);
   });
 
-  ws.addEventListener("message", async (ev) => {
-    if (typeof ev.data !== "string" || ev.data === "pong") return;
-    if (ev.data === "ping") { ws.send("pong"); return; }
+  const handleFrame = async (data) => {
+    if (typeof data !== "string" || data === "pong") return;
+    if (data === "ping") { ws.send("pong"); return; }
     let f;
-    try { f = JSON.parse(ev.data); } catch { return; }
+    try { f = JSON.parse(data); } catch { return; }
 
     if (f.t === "joined") {
       S.connected = true;
+      // 重连后让紧随其后的 peer_list 重新触发 HELLO（房主在搭档掉线时已把它移出名单）
+      S.hostPeerId = null;
       $("screen-join").classList.add("hidden");
       $("screen-room").classList.remove("hidden");
       $("btn-leave").classList.remove("hidden");
@@ -463,25 +534,31 @@ function connectSocket(isReconnect = false) {
     }
 
     if (f.t === "cipher") {
+      // 只认服务器 peer_list 里的房主（中转会强制覆盖 from）：别的搭档冒充房主发的包、分片一律不解密不缓存
+      if (!S.hostPeerId || f.from !== S.hostPeerId) return;
       let dec;
       try {
         dec = await decryptObj(S.key, f);
       } catch {
-        toast("解密失败：邀请码口令不匹配！");
+        // 节流：10 秒内最多提示一次，防止被刷屏
+        if (Date.now() - S.lastDecryptToastAt >= DECRYPT_TOAST_COOLDOWN_MS) {
+          S.lastDecryptToastAt = Date.now();
+          toast("解密失败：邀请码口令不匹配！");
+        }
         return;
       }
       if (dec?.[CHUNK_KEY]) {
-        const c = dec[CHUNK_KEY];
-        const bk = `${f.from}:${c.id}`;
-        let e = S.chunks.get(bk);
-        if (!e) { e = { total: c.total, got: 0, parts: new Array(c.total) }; S.chunks.set(bk, e); }
-        if (e.parts[c.idx] === undefined) { e.parts[c.idx] = c.data; e.got++; }
-        if (e.got < e.total) return;
-        S.chunks.delete(bk);
-        dec = JSON.parse(e.parts.join(""));
+        dec = receiveChunk(f.from, dec[CHUNK_KEY]);
+        if (dec === null) return;
       }
       handlePayload(dec, f.from);
     }
+  };
+
+  // 每帧解密是异步的：串行处理，保证按中转转发的顺序处理（peer_list 一定先于房主的包）
+  ws.addEventListener("message", (ev) => {
+    const data = ev.data;
+    S.rxQueue = S.rxQueue.then(() => handleFrame(data)).catch(() => {});
   });
 
   ws.addEventListener("close", () => {
@@ -524,8 +601,8 @@ function handlePayload(p, from) {
       leaveRoom();
       return;
     case "WELCOME":
+      // hostPeerId 只从服务器 peer_list 取，不再由 WELCOME 改写
       S.approvalPending = false;
-      S.hostPeerId = from || S.hostPeerId;
       S.mode = p.mode || "alt";
       S.busy = Boolean(p.busy);
       S.characterName = p.characterName || "";
@@ -713,6 +790,7 @@ function leaveRoom() {
   if (S.ws) { try { S.ws.close(1000); } catch {} S.ws = null; }
   S.connected = false;
   S.hostPeerId = null;
+  S.chunks.clear();
   S.chat = [];
   S.privateChat = [];
   S.batchQueue = [];

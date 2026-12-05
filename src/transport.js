@@ -13,6 +13,12 @@ export const TRANSPORT_STATUS = Object.freeze({
 
 const FATAL_SERVER_ERRORS = new Set(["HOST_EXISTS", "ROOM_FULL", "INVALID_ROOM_ID"]);
 
+// 分片重组上限（防持口令者发大量永不完成的分组把内存撑爆）
+const MAX_CHUNK_PIECES = 256;
+const MAX_CHUNK_BUFFERS = 8; // 同时在重组的分组数
+const MAX_CHUNK_BUFFER_CHARS = 12 * 1024 * 1024; // 单个分组累计字符数
+const MAX_CHUNK_TOTAL_CHARS = 24 * 1024 * 1024; // 所有分组合计字符数
+
 export function normalizeRelayBaseUrl(rawUrl) {
   const trimmed = String(rawUrl || "").trim();
   if (!trimmed) {
@@ -233,6 +239,8 @@ export class CoopTransport {
     this.lastActivityAt = 0;
     this.chunkBuffers = new Map();
     this.sendQueue = Promise.resolve();
+    // 收帧串行：每帧解密是异步的，并发解密可能乱序完成；串起来保证上层按中转转发的顺序拿到包
+    this.recvQueue = Promise.resolve();
   }
 
   get wsEndpoint() {
@@ -310,9 +318,12 @@ export class CoopTransport {
     sock.addEventListener("message", (event) => {
       if (this.ws !== sock) return;
       this.lastActivityAt = Date.now();
-      this.handleRawMessage(event.data).catch((err) => {
-        this.callbacks.onError("MESSAGE_HANDLE_ERROR", err?.message || String(err));
-      });
+      const data = event.data;
+      this.recvQueue = this.recvQueue
+        .then(() => this.handleRawMessage(data))
+        .catch((err) => {
+          this.callbacks.onError("MESSAGE_HANDLE_ERROR", err?.message || String(err));
+        });
     });
 
     sock.addEventListener("error", () => {
@@ -560,15 +571,22 @@ export class CoopTransport {
   }
 
   receiveChunk(from, chunkMeta) {
-    const { id, idx, total, data } = chunkMeta;
+    // 每收一片顺手清过期分组（原来只在 25 秒心跳里清）
+    this.gcChunkBuffers();
+
+    const { id, idx, total, data } = chunkMeta || {};
     if (
       typeof id !== "string" ||
+      id.length > 64 ||
       !Number.isInteger(idx) ||
       !Number.isInteger(total) ||
+      total < 1 ||
       idx < 0 ||
       idx >= total ||
-      total > 256 ||
-      typeof data !== "string"
+      total > MAX_CHUNK_PIECES ||
+      typeof data !== "string" ||
+      // 发送端按 UTF-8 字节 <= MAX_CHUNK_PLAIN_BYTES 切片，而字符串长度（UTF-16 码元）永远 <= UTF-8 字节数
+      data.length > MAX_CHUNK_PLAIN_BYTES
     ) {
       return null;
     }
@@ -576,18 +594,35 @@ export class CoopTransport {
     const bufKey = `${from}:${id}`;
     let entry = this.chunkBuffers.get(bufKey);
     if (!entry) {
+      // 分组数到上限：挤掉最久没动静的那个（正常传输是连续发片，总在最新的几个里）
+      while (this.chunkBuffers.size >= MAX_CHUNK_BUFFERS && this.evictStalestChunkBuffer(null)) {
+        // keep evicting
+      }
       entry = {
         total,
         received: 0,
+        chars: 0,
         parts: new Array(total),
         updatedAt: Date.now(),
       };
       this.chunkBuffers.set(bufKey, entry);
+    } else if (entry.total !== total) {
+      // total 必须与首片一致（idx 已按本片 total 校验过，两者一致即落在首片声明的范围内）
+      return null;
     }
 
     if (entry.parts[idx] === undefined) {
       entry.parts[idx] = data;
       entry.received += 1;
+      entry.chars += data.length;
+      if (entry.chars > MAX_CHUNK_BUFFER_CHARS) {
+        this.chunkBuffers.delete(bufKey);
+        return null;
+      }
+      // 全部分组合计超预算：从最久没动静的别的分组开始删
+      while (this.getChunkBufferedChars() > MAX_CHUNK_TOTAL_CHARS && this.evictStalestChunkBuffer(bufKey)) {
+        // keep evicting
+      }
     }
     entry.updatedAt = Date.now();
 
@@ -612,5 +647,26 @@ export class CoopTransport {
         this.chunkBuffers.delete(k);
       }
     }
+  }
+
+  getChunkBufferedChars() {
+    let sum = 0;
+    for (const entry of this.chunkBuffers.values()) sum += entry.chars || 0;
+    return sum;
+  }
+
+  evictStalestChunkBuffer(exceptKey) {
+    let stalestKey = null;
+    let stalestAt = Infinity;
+    for (const [k, entry] of this.chunkBuffers.entries()) {
+      if (k === exceptKey) continue;
+      if (entry.updatedAt < stalestAt) {
+        stalestAt = entry.updatedAt;
+        stalestKey = k;
+      }
+    }
+    if (stalestKey === null) return false;
+    this.chunkBuffers.delete(stalestKey);
+    return true;
   }
 }

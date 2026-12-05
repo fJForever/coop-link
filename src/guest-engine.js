@@ -8,6 +8,7 @@ import {
   COOP_MODE,
   MSG_KIND,
   PATCH_OP,
+  SHARED_CHAT_METADATA_KEYS,
   cloneChatMessage,
   getActiveCharacterName,
   makePayload,
@@ -15,6 +16,32 @@ import {
 
 const STREAM_PREVIEW_ID = "st-coop-stream-preview";
 const POKE_COOLDOWN_MS = 5000;
+// 搭档端「联机专用聊天」：按 roomId 记在 sessionStorage，刷新页面重进同一房间时可复用
+const BOUND_CHAT_SESSION_KEY = "st_coop_guest_chat_v1";
+// 会触发本地 AI 生成的按钮：重新生成 / 继续 / 代拟
+const LOCAL_GEN_SELECTORS = "#option_regenerate, #option_continue, #mes_continue, #mes_impersonate, #option_impersonate";
+const LOCAL_GEN_NOTICE_COOLDOWN_MS = 3000;
+const UNSAFE_META_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+// 深拷贝房主发来的 chat_metadata 值：只留纯数据，跳过 __proto__ / constructor / prototype，防原型污染
+function sanitizeMetaValue(value, depth = 0) {
+  if (value === null) return null;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value !== "object" || depth > 32) return undefined;
+  if (Array.isArray(value)) {
+    return value.map((item) => {
+      const cleaned = sanitizeMetaValue(item, depth + 1);
+      return cleaned === undefined ? null : cleaned;
+    });
+  }
+  const out = {};
+  for (const key of Object.keys(value)) {
+    if (UNSAFE_META_KEYS.has(key)) continue;
+    const cleaned = sanitizeMetaValue(value[key], depth + 1);
+    if (cleaned !== undefined) out[key] = cleaned;
+  }
+  return out;
+}
 
 export class GuestEngine {
   constructor(options) {
@@ -45,9 +72,23 @@ export class GuestEngine {
     this.hostCharacterProfile = null;
     this.helloSentForHostId = null;
     this.lastPokeSentAt = 0;
+    this.lastLocalGenNoticeAt = 0;
+
+    // 收包串行队列：除流式分片外，前一个包的 saveChat / reloadCurrentChat 完成后才处理下一个
+    this.applyQueue = Promise.resolve();
+    // 联机专用聊天绑定状态
+    this.boundChatId = null;
+    this.chatPaused = false; // 搭档切去了别的聊天：暂停一切写入
+    this.needsResync = false; // 有包没写进去，之后必须全量重同步
+    this.bindingChat = false; // 正在 /newchat，期间的 CHAT_CHANGED 不算"切走"
+    this.chatChangedEventName = null;
 
     this.onDocClickCapture = this.handleDocumentClickCapture.bind(this);
     this.onDocKeydownCapture = this.handleDocumentKeydownCapture.bind(this);
+    this.onBodyHotkey = this.handleBodyHotkey.bind(this);
+    this.onBodySwipe = this.handleBodySwipe.bind(this);
+    this.hotkeyHost = null;
+    this.onChatChanged = this.handleChatChanged.bind(this);
   }
 
   get isSyncing() {
@@ -67,6 +108,7 @@ export class GuestEngine {
     if (this.active) return;
     this.active = true;
     this.attachSendInterceptors();
+    this.bindChatChangedListener();
     this.emitState();
   }
 
@@ -74,7 +116,11 @@ export class GuestEngine {
     if (!this.active) return;
     this.active = false;
     this.detachSendInterceptors();
+    this.unbindChatChangedListener();
     this.removeStreamPreview();
+    this.boundChatId = null;
+    this.chatPaused = false;
+    this.needsResync = false;
     this.hostPeerId = null;
     this.helloSentForHostId = null;
     this.hostBusy = false;
@@ -107,6 +153,7 @@ export class GuestEngine {
       hostCharacterName: this.hostCharacterName,
       localCharacterName: getActiveCharacterName(this.getContext?.()),
       characterMismatch: this.characterMismatch,
+      chatPaused: this.chatPaused,
       members: this.members,
       batchQueue: this.batchQueue,
       myDraft: this.getMyDraft(),
@@ -161,6 +208,11 @@ export class GuestEngine {
       this.notify("warning", "房主当前不在线，无法请求同步。");
       return;
     }
+    if (this.chatPaused) {
+      // 暂停中（人在别的聊天）还手动点重新同步：解绑，下次全量同步另开一个专用聊天（专用聊天被删/改名时的出路）
+      this.unbindChat();
+      this.notify("info", "将为联机重新开一个专用聊天，当前这个聊天不会被改动。");
+    }
     this.helloSentForHostId = null;
     await this.sendHelloToHost(this.hostPeerId, forceFull);
   }
@@ -171,6 +223,8 @@ export class GuestEngine {
     const nickname = (settings.nickname || ctx?.name1 || "搭档").trim() || "搭档";
     const roleName = (settings.roleName || nickname).trim() || nickname;
     const localCount = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
+    // 有包没写进去时本地聊天已不可信，强制要全量
+    forceFull = forceFull || this.needsResync;
 
     this.helloSentForHostId = targetHostId;
     try {
@@ -337,8 +391,33 @@ export class GuestEngine {
 
   // ───────── 收包分发 ─────────
 
+  // 发给搭档的包只可能来自房主（私聊也由房主转发）。以服务器 peer_list 里 role=host 的 peerId 为准
+  // （中转会强制覆盖 from），防止别的搭档冒充房主发 WELCOME / SYNC_FULL / MSG_PATCH。
+  isFromHost(fromPeerId) {
+    if (!fromPeerId) return false;
+    const peers = Array.isArray(this.transport?.peers) ? this.transport.peers : null;
+    const hostId = peers ? peers.find((p) => p && p.role === "host")?.peerId : this.hostPeerId;
+    return Boolean(hostId) && fromPeerId === hostId;
+  }
+
   async handleIncomingPayload(payload, fromPeerId) {
     if (!this.active || !payload || typeof payload !== "object") return;
+    if (!this.isFromHost(fromPeerId)) return;
+
+    // 流式分片只刷新预览、不碰聊天数据，不排队
+    if (payload.kind === MSG_KIND.STREAM_CHUNK) {
+      this.applyStreamChunk(payload);
+      return;
+    }
+
+    // 其余包串行处理：ST 的 reloadCurrentChat 忙时直接返回不排队，两个同步包挨着到会互相踩（存成空聊天 / rev 前进但没刷新）
+    const run = () => this.processIncomingPayload(payload);
+    this.applyQueue = this.applyQueue.then(run, run);
+    return this.applyQueue;
+  }
+
+  async processIncomingPayload(payload) {
+    if (!this.active) return;
 
     switch (payload.kind) {
       case MSG_KIND.PENDING_APPROVAL:
@@ -354,8 +433,8 @@ export class GuestEngine {
         return;
 
       case MSG_KIND.WELCOME:
+        // hostPeerId 只从服务器 peer_list 取，不再由 WELCOME 改写
         this.approvalPending = false;
-        this.hostPeerId = fromPeerId || this.hostPeerId;
         this.hostName = payload.hostName || "房主";
         this.mode = payload.mode || COOP_MODE.ALT;
         this.hostBusy = Boolean(payload.busy);
@@ -422,14 +501,10 @@ export class GuestEngine {
         return;
 
       case MSG_KIND.SYNC_UP_TO_DATE:
-        this.lastRev = Number.isInteger(payload.rev) ? payload.rev : this.lastRev;
+        this.advanceRev(payload.rev);
         this.hostCharacterName = payload.characterName || this.hostCharacterName;
         this.checkCharacterConsistency();
         this.emitState();
-        return;
-
-      case MSG_KIND.STREAM_CHUNK:
-        this.applyStreamChunk(payload);
         return;
 
       case MSG_KIND.MSG_COMMIT:
@@ -462,17 +537,225 @@ export class GuestEngine {
     }
   }
 
-  checkCharacterConsistency() {
+  checkCharacterConsistency(silent = false) {
     const localChar = getActiveCharacterName(this.getContext?.());
     if (this.hostCharacterName && localChar && this.hostCharacterName !== localChar) {
       this.characterMismatch = true;
-      this.notify(
-        "warning",
-        `角色卡不一致：房主当前是「${this.hostCharacterName}」，你本地是「${localChar}」。请切换同一张角色卡后点击「重新同步」。`
-      );
+      if (!silent) {
+        this.notify(
+          "warning",
+          `角色卡不一致：房主当前是「${this.hostCharacterName}」，你本地是「${localChar}」。为保护你的聊天记录，联机剧情暂不写入酒馆；请在酒馆里打开同一张角色卡（或改用手机伴侣页），切换后会自动同步。`
+        );
+      }
     } else {
       this.characterMismatch = false;
     }
+  }
+
+  // rev 只增不减：之前的包晚完成也不能把 lastRev 往回写
+  advanceRev(rev) {
+    if (Number.isInteger(rev) && rev > this.lastRev) {
+      this.lastRev = rev;
+    }
+  }
+
+  // ───────── 联机专用聊天（绝不写搭档自己的聊天） ─────────
+
+  bindChatChangedListener() {
+    const ctx = this.getContext?.();
+    const es = ctx?.eventSource;
+    const eventName = (ctx?.event_types || ctx?.eventTypes)?.CHAT_CHANGED;
+    if (!es || typeof es.on !== "function" || !eventName) return;
+    es.on(eventName, this.onChatChanged);
+    this.chatChangedEventName = eventName;
+  }
+
+  unbindChatChangedListener() {
+    if (!this.chatChangedEventName) return;
+    const es = this.getContext?.()?.eventSource;
+    const remover =
+      typeof es?.removeListener === "function"
+        ? es.removeListener.bind(es)
+        : typeof es?.off === "function"
+          ? es.off.bind(es)
+          : null;
+    try {
+      remover?.(this.chatChangedEventName, this.onChatChanged);
+    } catch {
+      // ignore
+    }
+    this.chatChangedEventName = null;
+  }
+
+  getRoomStorageKey() {
+    const roomId = this.transport?.roomId;
+    return typeof roomId === "string" && roomId ? roomId : null;
+  }
+
+  loadStoredChatId() {
+    const roomKey = this.getRoomStorageKey();
+    if (!roomKey) return null;
+    try {
+      const map = JSON.parse(sessionStorage.getItem(BOUND_CHAT_SESSION_KEY) || "{}");
+      return typeof map?.[roomKey] === "string" ? map[roomKey] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  bindChat(chatId) {
+    this.boundChatId = chatId;
+    this.chatPaused = false;
+    const roomKey = this.getRoomStorageKey();
+    if (!roomKey) return;
+    try {
+      const map = JSON.parse(sessionStorage.getItem(BOUND_CHAT_SESSION_KEY) || "{}") || {};
+      map[roomKey] = chatId;
+      sessionStorage.setItem(BOUND_CHAT_SESSION_KEY, JSON.stringify(map));
+    } catch {
+      // ignore
+    }
+  }
+
+  unbindChat() {
+    this.boundChatId = null;
+    this.chatPaused = false;
+  }
+
+  pauseChatWrites() {
+    this.needsResync = true;
+    if (this.chatPaused) return;
+    this.chatPaused = true;
+    this.removeStreamPreview();
+    this.notify("warning", "你切到了别的聊天：联机剧情暂停写入（不会改动这个聊天）。切回联机专用聊天后会自动补齐。");
+    this.emitState();
+  }
+
+  handleChatChanged() {
+    if (!this.active || this.bindingChat) return;
+    const ctx = this.getContext?.();
+    this.checkCharacterConsistency(true);
+    if (typeof ctx?.getCurrentChatId !== "function") {
+      this.emitState();
+      return;
+    }
+    const currentId = ctx.getCurrentChatId();
+
+    if (this.boundChatId) {
+      if (currentId === this.boundChatId) {
+        if (this.chatPaused) {
+          this.chatPaused = false;
+          if (this.hostPeerId) {
+            this.notify("info", "已切回联机专用聊天，正在向房主补齐剧情...");
+            this.requestResync(true).catch(() => {});
+          }
+        }
+      } else {
+        // 自己 reloadCurrentChat 也会触发 CHAT_CHANGED，那时 ID 不变，不会走到这里
+        this.pauseChatWrites();
+      }
+    } else if (this.needsResync && !this.characterMismatch && currentId && getActiveCharacterName(ctx) && this.hostPeerId) {
+      // 之前因为角色卡不一致 / 没开角色卡而没写入：切到对的卡后自动请求全量同步
+      this.requestResync(true).catch(() => {});
+    }
+    this.emitState();
+  }
+
+  // 用 /newchat 新开聊天（1.12.6 与 1.18 的 context 都有 executeSlashCommandsWithOptions / executeSlashCommands）
+  async openDedicatedChat(ctx) {
+    const run =
+      typeof ctx.executeSlashCommandsWithOptions === "function"
+        ? () => ctx.executeSlashCommandsWithOptions("/newchat")
+        : typeof ctx.executeSlashCommands === "function"
+          ? () => ctx.executeSlashCommands("/newchat")
+          : null;
+    if (!run) return false;
+    this.bindingChat = true;
+    try {
+      const result = await run();
+      return !result?.isError;
+    } catch {
+      return false;
+    } finally {
+      this.bindingChat = false;
+    }
+  }
+
+  /**
+   * 全量同步写入前：找出（必要时新开）联机专用聊天，返回可写的 ctx；不能写时返回 null。
+   * 拿不到 getCurrentChatId（测试环境 / 极旧版本）时沿用当前聊天，只保留角色卡校验。
+   */
+  async prepareChatForFullSync() {
+    let ctx = this.getContext?.();
+    if (!ctx || !Array.isArray(ctx.chat)) return null;
+
+    if (typeof ctx.getCurrentChatId !== "function") {
+      return this.characterMismatch ? null : ctx;
+    }
+
+    const currentId = ctx.getCurrentChatId();
+    if (this.boundChatId) {
+      if (currentId !== this.boundChatId) {
+        this.pauseChatWrites();
+        return null;
+      }
+      if (this.characterMismatch) {
+        // 房主换了角色卡：旧卡的专用聊天不再写，等搭档切到新卡后另开专用聊天
+        this.unbindChat();
+        return null;
+      }
+      return ctx;
+    }
+
+    if (this.characterMismatch) return null;
+    if (!currentId || !getActiveCharacterName(ctx)) {
+      this.notify(
+        "warning",
+        `请先在酒馆里打开角色卡「${this.hostCharacterName || "与房主相同"}」（或改用手机伴侣页），打开后会自动同步剧情。`
+      );
+      return null;
+    }
+
+    // 刷新页面后重进同一房间：当前开着的就是上次的联机专用聊天 → 直接复用
+    if (this.loadStoredChatId() === currentId) {
+      this.bindChat(currentId);
+      return ctx;
+    }
+
+    const created = await this.openDedicatedChat(ctx);
+    // /newchat 后 chat_metadata 换了新对象，必须重新取 ctx
+    ctx = this.getContext?.();
+    const newId = typeof ctx?.getCurrentChatId === "function" ? ctx.getCurrentChatId() : null;
+    if (!created || !newId || newId === currentId || !Array.isArray(ctx?.chat)) {
+      this.notify("error", "没能为联机新开专用聊天，剧情暂未写入，请稍后点「重新同步」重试。");
+      return null;
+    }
+    this.bindChat(newId);
+    this.notify("info", "已为本次联机新开一个专用聊天，你原来的聊天记录不受影响。");
+    return ctx;
+  }
+
+  // 增量写入（MSG_COMMIT / MSG_PATCH / SYNC_DELTA）前的检查：只写已绑定且正开着的专用聊天
+  getWritableContext() {
+    const ctx = this.getContext?.();
+    if (!ctx || !Array.isArray(ctx.chat)) return null;
+    if (typeof ctx.getCurrentChatId === "function") {
+      if (!this.boundChatId) {
+        this.needsResync = true;
+        return null;
+      }
+      if (ctx.getCurrentChatId() !== this.boundChatId) {
+        this.pauseChatWrites();
+        return null;
+      }
+    }
+    this.checkCharacterConsistency(true);
+    if (this.characterMismatch || this.needsResync) {
+      // 底稿已不可信，增量只会越补越乱：等全量
+      this.needsResync = true;
+      return null;
+    }
+    return ctx;
   }
 
   dispatchSyncedSignal(detail) {
@@ -486,13 +769,18 @@ export class GuestEngine {
   }
 
   async applyFullSync(payload) {
-    const ctx = this.getContext?.();
-    if (!ctx || !Array.isArray(ctx.chat)) return;
-
-    this.lastRev = Number.isInteger(payload.rev) ? payload.rev : this.lastRev;
-    this.syncStartIdx = Number.isInteger(payload.startIdx) ? payload.startIdx : 0;
     this.hostCharacterName = payload.characterName || this.hostCharacterName;
     this.checkCharacterConsistency();
+
+    // 只写联机专用聊天；角色卡不一致 / 人在别的聊天时一律不落盘，只记下需要重同步（lastRev 也不前进）
+    const ctx = await this.prepareChatForFullSync();
+    if (!ctx) {
+      this.needsResync = true;
+      this.emitState();
+      return;
+    }
+
+    this.syncStartIdx = Number.isInteger(payload.startIdx) ? payload.startIdx : 0;
 
     const incomingMessages = Array.isArray(payload.messages)
       ? payload.messages.map((m) => cloneChatMessage(m)).filter(Boolean)
@@ -522,17 +810,22 @@ export class GuestEngine {
       }
     });
 
+    this.needsResync = false;
+    this.advanceRev(payload.rev);
     this.dispatchSyncedSignal({ type: "full", rev: this.lastRev });
     this.emitState();
   }
 
   async applyDeltaSync(payload) {
-    const ctx = this.getContext?.();
-    if (!ctx || !Array.isArray(ctx.chat)) return;
+    const ctx = this.getWritableContext();
+    if (!ctx) {
+      this.emitState();
+      return;
+    }
 
     const events = Array.isArray(payload.events) ? payload.events : [];
     if (events.length === 0) {
-      this.lastRev = Number.isInteger(payload.toRev) ? payload.toRev : this.lastRev;
+      this.advanceRev(payload.toRev);
       this.emitState();
       return;
     }
@@ -559,11 +852,12 @@ export class GuestEngine {
     });
 
     if (needFullFallback) {
+      this.needsResync = true;
       await this.requestResync(true);
       return;
     }
 
-    this.lastRev = Number.isInteger(payload.toRev) ? payload.toRev : this.lastRev;
+    this.advanceRev(payload.toRev);
     this.dispatchSyncedSignal({ type: "delta", rev: this.lastRev, count: events.length });
     this.emitState();
   }
@@ -609,6 +903,8 @@ export class GuestEngine {
   applyStreamChunk(payload) {
     if (typeof payload.text !== "string") return;
     if (typeof document === "undefined") return;
+    // 人在别的聊天时不往那个聊天的页面里插房主的流式预览
+    if (this.chatPaused) return;
 
     const chatEl = document.getElementById("chat");
     if (!chatEl) return;
@@ -678,8 +974,12 @@ export class GuestEngine {
   }
 
   async applyMessageCommit(payload) {
-    const ctx = this.getContext?.();
-    if (!ctx || !Array.isArray(ctx.chat) || !payload.message) return;
+    if (!payload.message) return;
+    const ctx = this.getWritableContext();
+    if (!ctx) {
+      this.emitState();
+      return;
+    }
 
     const msgIdx = payload.msgIdx;
     if (!Number.isInteger(msgIdx) || msgIdx < 0) return;
@@ -687,14 +987,13 @@ export class GuestEngine {
     const localIdx = msgIdx - this.syncStartIdx;
 
     if (localIdx < 0 || localIdx > ctx.chat.length) {
+      this.needsResync = true;
       await this.requestResync(true);
       return;
     }
 
     const cloned = cloneChatMessage(payload.message);
     if (!cloned) return;
-
-    this.lastRev = Number.isInteger(payload.rev) ? payload.rev : this.lastRev + 1;
 
     await this.withSyncLock(async () => {
       this.removeStreamPreview();
@@ -720,13 +1019,17 @@ export class GuestEngine {
       }
     });
 
+    this.advanceRev(Number.isInteger(payload.rev) ? payload.rev : this.lastRev + 1);
     this.dispatchSyncedSignal({ type: "commit", rev: this.lastRev, msgIdx: localIdx });
     this.emitState();
   }
 
   async applyMessagePatch(payload) {
-    const ctx = this.getContext?.();
-    if (!ctx || !Array.isArray(ctx.chat)) return;
+    const ctx = this.getWritableContext();
+    if (!ctx) {
+      this.emitState();
+      return;
+    }
 
     let applied = false;
     await this.withSyncLock(async () => {
@@ -743,20 +1046,26 @@ export class GuestEngine {
     });
 
     if (!applied) {
+      this.needsResync = true;
       await this.requestResync(true);
       return;
     }
 
-    this.lastRev = Number.isInteger(payload.rev) ? payload.rev : this.lastRev + 1;
+    this.advanceRev(Number.isInteger(payload.rev) ? payload.rev : this.lastRev + 1);
     this.dispatchSyncedSignal({ type: "patch", op: payload.op, rev: this.lastRev, msgIdx: payload.msgIdx });
     this.emitState();
   }
 
+  // 只合并白名单键（variables），深拷贝且跳过 __proto__ 等危险键；integrity / world_info / persona 等搭档自己的元数据绝不覆盖
   mergeChatMetadata(ctx, incomingMetadata) {
-    if (!incomingMetadata || typeof incomingMetadata !== "object") return;
+    if (!incomingMetadata || typeof incomingMetadata !== "object" || Array.isArray(incomingMetadata)) return;
     const target = ctx.chatMetadata ?? ctx.chat_metadata;
-    if (target && typeof target === "object") {
-      Object.assign(target, incomingMetadata);
+    if (!target || typeof target !== "object") return;
+    for (const key of SHARED_CHAT_METADATA_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(incomingMetadata, key)) continue;
+      const value = incomingMetadata[key];
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      target[key] = sanitizeMetaValue(value);
     }
   }
 
@@ -772,22 +1081,86 @@ export class GuestEngine {
     if (typeof document === "undefined") return;
     document.addEventListener("click", this.onDocClickCapture, true);
     document.addEventListener("keydown", this.onDocKeydownCapture, true);
+    // ST 的快捷键（Ctrl/Alt+Enter、→）和手机左滑（swiped-left）都挂在 document 冒泡阶段，且是用 jQuery
+    // .trigger('click') 点按钮——捕获阶段的点击拦截拦不到。在 body 冒泡阶段截停：页面里其他输入框自己的回车照常工作
+    this.hotkeyHost = document.body || null;
+    this.hotkeyHost?.addEventListener("keydown", this.onBodyHotkey);
+    this.hotkeyHost?.addEventListener("swiped-left", this.onBodySwipe);
   }
 
   detachSendInterceptors() {
     if (typeof document === "undefined") return;
     document.removeEventListener("click", this.onDocClickCapture, true);
     document.removeEventListener("keydown", this.onDocKeydownCapture, true);
+    this.hotkeyHost?.removeEventListener("keydown", this.onBodyHotkey);
+    this.hotkeyHost?.removeEventListener("swiped-left", this.onBodySwipe);
+    this.hotkeyHost = null;
+  }
+
+  // 酒馆「回车发送」设置（1.12.6 起 context 上有 shouldSendOnEnter）；拿不到时保持原行为（回车即发送）
+  shouldSendOnEnter() {
+    const ctx = this.getContext?.();
+    if (typeof ctx?.shouldSendOnEnter !== "function") return true;
+    try {
+      return Boolean(ctx.shouldSendOnEnter());
+    } catch {
+      return true;
+    }
+  }
+
+  // 最后一楼已停在最后一个候选时再往右翻，ST 会直接重新生成（overswipe）；翻看已有候选照常放行
+  wouldOverswipe(swipeEl = null) {
+    const chat = this.getContext?.()?.chat;
+    if (!Array.isArray(chat) || chat.length === 0) return false;
+    const lastIdx = chat.length - 1;
+    const mesEl = swipeEl?.closest?.(".mes");
+    if (mesEl && mesEl.hasAttribute?.("mesid") && Number(mesEl.getAttribute("mesid")) !== lastIdx) return false;
+    const last = chat[lastIdx];
+    if (!last || last.is_user || last.is_system) return false;
+    const total = Array.isArray(last.swipes) ? last.swipes.length : 1;
+    const current = Number.isInteger(last.swipe_id) ? last.swipe_id : 0;
+    return current >= total - 1;
+  }
+
+  isEditingMessage() {
+    if (typeof document === "undefined") return false;
+    return Array.from(document.querySelectorAll(".mes_edit_done, .mes_reasoning_edit_done")).some(
+      (el) => el.getClientRects().length > 0
+    );
+  }
+
+  blockLocalGeneration(event, quiet = false) {
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    if (quiet) return;
+    const now = Date.now();
+    if (now - this.lastLocalGenNoticeAt >= LOCAL_GEN_NOTICE_COOLDOWN_MS) {
+      this.lastLocalGenNoticeAt = now;
+      this.notify("info", "联机中由房主生成 AI 回复，本地的重新生成 / 继续 / 代拟已暂停。");
+    }
   }
 
   handleDocumentClickCapture(event) {
     if (!this.active) return;
-    const sendBtn = event.target?.closest?.("#send_but");
-    if (!sendBtn) return;
+    const target = event.target;
+    const sendBtn = target?.closest?.("#send_but");
+    if (sendBtn) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.interceptAndSubmitFromTextarea();
+      return;
+    }
 
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    this.interceptAndSubmitFromTextarea();
+    // 重新生成 / 继续 / 代拟、最后一楼 overswipe 都会用搭档自己的 API 在本地生成并写进镜像聊天
+    if (target?.closest?.(LOCAL_GEN_SELECTORS)) {
+      this.blockLocalGeneration(event);
+      return;
+    }
+    const swipeRight = target?.closest?.(".swipe_right");
+    if (swipeRight && this.wouldOverswipe(swipeRight)) {
+      this.blockLocalGeneration(event);
+    }
   }
 
   handleDocumentKeydownCapture(event) {
@@ -797,10 +1170,58 @@ export class GuestEngine {
     if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) {
       return;
     }
+    // 手机上 ST 默认回车换行：没开「回车发送」时放行，让回车正常换行
+    if (!this.shouldSendOnEnter()) return;
 
     event.preventDefault();
     event.stopImmediatePropagation();
     this.interceptAndSubmitFromTextarea();
+  }
+
+  handleBodyHotkey(event) {
+    if (!this.active || event.isComposing) return;
+    // 页面里别的输入框（如剧场输入框）自己已经处理了这次回车：照样不让它冒到 ST 快捷键，但不弹提示
+    const quiet = event.defaultPrevented;
+
+    if (event.key === "Enter") {
+      // Alt+Enter = 继续
+      if (event.altKey) {
+        this.blockLocalGeneration(event, quiet);
+        return;
+      }
+      if (!event.ctrlKey) return;
+      // Ctrl+Enter：编辑中是确认编辑（放行）；输入框有字时 ST 在开了回车发送时会直接发送 → 改成发给房主；否则是重新生成
+      if (this.isEditingMessage()) return;
+      const textarea = typeof document !== "undefined" ? document.getElementById("send_textarea") : null;
+      if (textarea && textarea.value !== "") {
+        if (!this.shouldSendOnEnter()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.interceptAndSubmitFromTextarea();
+        return;
+      }
+      this.blockLocalGeneration(event, quiet);
+      return;
+    }
+
+    // → 键翻候选：只拦会触发 overswipe 的那一下（条件对齐 ST：无修饰键、焦点不在输入框、输入框为空）
+    if (event.key === "ArrowRight") {
+      if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], [contenteditable='']")) return;
+      const textarea = typeof document !== "undefined" ? document.getElementById("send_textarea") : null;
+      if (textarea && textarea.value !== "") return;
+      if (this.wouldOverswipe()) {
+        this.blockLocalGeneration(event);
+      }
+    }
+  }
+
+  handleBodySwipe(event) {
+    if (!this.active) return;
+    if (!event.target?.closest?.("#sheld")) return;
+    if (this.wouldOverswipe()) {
+      this.blockLocalGeneration(event);
+    }
   }
 
   interceptAndSubmitFromTextarea() {

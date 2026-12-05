@@ -35,6 +35,94 @@ function maskCode(code) {
   return dot > 0 ? `${code.slice(0, dot)}.${"•".repeat(Math.min(16, code.length - dot - 1))}` : "••••••••";
 }
 
+// 列表与小头像用酒馆缩略图（/characters/ 下是原始卡面 PNG，常有几 MB）；旧环境没有 getThumbnailUrl 时退回原图
+function avatarThumbUrl(ctx, avatar) {
+  if (!avatar) return "";
+  try {
+    if (typeof ctx?.getThumbnailUrl === "function") return ctx.getThumbnailUrl("avatar", avatar);
+  } catch {
+    // ignore
+  }
+  return `/characters/${encodeURIComponent(avatar)}`;
+}
+
+// 右栏输入框按这些属性认人（重绘前后同一个 key 视为同一个输入框）
+const DRAFT_KEY_ATTRS = ["data-wh", "data-pm", "data-ov", "data-re", "data-st", "data-rm", "data-cp"];
+
+function draftKeyOf(el) {
+  for (const attr of DRAFT_KEY_ATTRS) {
+    if (el.hasAttribute(attr)) return `${attr}=${el.getAttribute(attr)}`;
+  }
+  return "";
+}
+
+function readDraftField(el) {
+  const isCheck = el.type === "checkbox";
+  return {
+    base: isCheck ? el.defaultChecked : el.defaultValue,
+    val: isCheck ? el.checked : el.value,
+  };
+}
+
+// 重绘前记下用户改过的草稿（和渲染初值不同的才算）以及焦点、选区
+function collectPanelDrafts(wrap) {
+  const drafts = new Map();
+  let focus = null;
+  wrap.querySelectorAll('input:not([type="file"]), textarea').forEach((el) => {
+    const key = draftKeyOf(el);
+    if (!key || el.readOnly) return;
+    const field = readDraftField(el);
+    if (field.val !== field.base) drafts.set(key, field);
+    if (el === document.activeElement) {
+      focus = { key, start: el.selectionStart, end: el.selectionEnd };
+    }
+  });
+  return { drafts, focus };
+}
+
+// 重绘后把草稿填回去并恢复焦点；渲染初值本身变了（如设置被保存、人物被别人改过）就以新值为准
+function restorePanelDrafts(wrap, { drafts, focus }) {
+  if (drafts.size === 0 && !focus) return;
+  wrap.querySelectorAll('input:not([type="file"]), textarea').forEach((el) => {
+    const key = draftKeyOf(el);
+    if (!key) return;
+    const saved = drafts.get(key);
+    if (saved && readDraftField(el).base === saved.base) {
+      if (el.type === "checkbox") el.checked = saved.val;
+      else el.value = saved.val;
+    }
+    if (focus && focus.key === key && document.activeElement !== el) {
+      try {
+        el.focus({ preventScroll: true });
+        if (focus.start != null) el.setSelectionRange(focus.start, focus.end);
+      } catch {
+        // checkbox 等不支持选区
+      }
+    }
+  });
+}
+
+// 故事栏签名：楼层内容与渲染开关都没变、酒馆原楼层 DOM 也没变（酒馆助手会稍后把代码块换成状态栏 iframe）时跳过整列重建
+function buildStorySignature(chat, startIdx, flags) {
+  const parts = [flags.chatId, chat.length, startIdx, flags.editingIdx, flags.renderHtmlBlocks ? 1 : 0, flags.showAllFloors ? 1 : 0, flags.role];
+  for (let i = startIdx; i < chat.length; i++) {
+    const msg = chat[i] || {};
+    const mes = String(msg.mes || "");
+    const swipeCount = Array.isArray(msg.swipes) ? msg.swipes.length : 0;
+    let domTok = "";
+    if (flags.renderHtmlBlocks && typeof document !== "undefined") {
+      const orig = document.querySelector(`#chat .mes[mesid="${i}"] .mes_text`);
+      domTok = orig
+        ? `${orig.childElementCount}.${orig.getElementsByTagName("iframe").length}.${(orig.textContent || "").length}`
+        : "-";
+    }
+    parts.push(
+      `${msg.swipe_id ?? ""}/${swipeCount}|${msg.is_user ? 1 : 0}${msg.is_system ? 1 : 0}|${msg.name || ""}|${mes.length}|${mes.slice(-24)}|${domTok}`
+    );
+  }
+  return parts.join("\n");
+}
+
 export class TheaterUI {
   constructor(options) {
     this.actions = options.actions;
@@ -61,6 +149,9 @@ export class TheaterUI {
     this.showCleanProfile = false;
     this.spiceOffers = [];
     this.mobileDrawerOpen = false;
+    this.storySig = "";
+    this.storyRefreshTimer = null;
+    this.pendingStoryScroll = false;
 
     this.state = {
       theme: DEFAULT_THEME,
@@ -123,6 +214,8 @@ export class TheaterUI {
     }
     this.isOpen = true;
     this.el?.classList.remove("st-coop-hidden");
+    // 剧场全屏时藏起悬浮球（球的层级比剧场高，会压住手机端输入区）
+    document.body?.classList.add("stc-theater-open");
     this.syncMobileDrawer();
     this.renderAll(true);
   }
@@ -149,6 +242,15 @@ export class TheaterUI {
     this.isOpen = false;
     this.editingIdx = -1;
     this.el?.classList.add("st-coop-hidden");
+    document.body?.classList.remove("stc-theater-open");
+    // 清空故事栏：镜像出来的状态栏 iframe 不能关了剧场还在隐藏 DOM 里继续跑；下次打开整列重建
+    this.el?.querySelector('[data-th="story-list"]')?.replaceChildren();
+    this.storySig = "";
+    if (this.storyRefreshTimer) {
+      clearTimeout(this.storyRefreshTimer);
+      this.storyRefreshTimer = null;
+    }
+    this.pendingStoryScroll = false;
   }
 
   toggle() {
@@ -208,11 +310,20 @@ export class TheaterUI {
 
   refreshStory(scrollToBottom = false) {
     if (!this.isOpen) return;
-    this.renderHeader();
-    this.renderStoryColumn(scrollToBottom);
-    if (this.rightPanel === "overview" || this.rightPanel === "cards") {
-      this.renderRightPanel();
-    }
+    // 一次 AI 回复会连着触发好几次刷新：约 250ms 内合并成一次，滚到底的要求取或
+    this.pendingStoryScroll = this.pendingStoryScroll || Boolean(scrollToBottom);
+    if (this.storyRefreshTimer) return;
+    this.storyRefreshTimer = setTimeout(() => {
+      this.storyRefreshTimer = null;
+      const scroll = this.pendingStoryScroll;
+      this.pendingStoryScroll = false;
+      if (!this.isOpen) return;
+      this.renderHeader();
+      this.renderStoryColumn(scroll);
+      if (this.rightPanel === "overview" || this.rightPanel === "cards") {
+        this.renderRightPanel();
+      }
+    }, 250);
   }
 
   renderAll(scrollStory = false) {
@@ -408,8 +519,10 @@ export class TheaterUI {
     const avatarUrl = rawChar?.avatar
       ? `/characters/${encodeURIComponent(rawChar.avatar)}`
       : this.state.hostCharacterProfile?.avatarUrl || "";
+    // 小头像用缩略图，「看大卡面」仍用原图
+    const thumbUrl = rawChar?.avatar ? avatarThumbUrl(ctx, rawChar.avatar) : avatarUrl;
     const description = rawChar?.description || this.state.hostCharacterProfile?.description || "";
-    return { name, avatarUrl, description, chatLen: Array.isArray(ctx?.chat) ? ctx.chat.length : 0 };
+    return { name, avatarUrl, thumbUrl, description, chatLen: Array.isArray(ctx?.chat) ? ctx.chat.length : 0 };
   }
 
   renderHeader() {
@@ -484,23 +597,35 @@ export class TheaterUI {
     if (!listEl) return;
 
     if (chat.length === 0) {
+      this.storySig = "";
       listEl.innerHTML = `<div class="stc-th-empty">当前对话为空。你可以在右侧「🎭 换卡」挑一张角色卡，或直接发送开场台词。</div>`;
       return;
     }
 
     const startIdx = this.showAllFloors || chat.length <= RECENT_WINDOW ? 0 : chat.length - RECENT_WINDOW;
+
+    // 签名没变就不整列重建（重建会让所有状态栏 iframe 重新加载、往上翻时阅读位置被拽走），需要时只滚到底
+    const sig = buildStorySignature(chat, startIdx, {
+      chatId: ctx?.chatId ?? "",
+      editingIdx: this.editingIdx,
+      renderHtmlBlocks: this.renderHtmlBlocks,
+      showAllFloors: this.showAllFloors,
+      role: this.state.role,
+    });
+    if (sig === this.storySig && listEl.childElementCount > 0) {
+      if (scrollToBottom) {
+        const scroller = q('[data-th="story-scroll"]');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      }
+      return;
+    }
+    this.storySig = sig;
+
     const computedPaperInk = getComputedStyle(this.el).getPropertyValue("--stc-paper-ink").trim() || "#2b1f1a";
     const activeCardPayload = extractActiveCharacterPayload(ctx);
     const activeRegexScripts = activeCardPayload?.regexScripts || this.state.hostCharacterProfile?.regexScripts || [];
-
-    // 找到最后一条 AI 消息，用来挂切刷控件
-    let lastAiIdx = -1;
-    for (let i = chat.length - 1; i >= 0; i--) {
-      if (chat[i] && !chat[i].is_user && !chat[i].is_system) {
-        lastAiIdx = i;
-        break;
-      }
-    }
+    // 正在编辑的楼层草稿：整列重建时带过去，别把没保存的改动清掉
+    const editDraft = this.editingIdx >= 0 ? listEl.querySelector(`[data-edit-area="${this.editingIdx}"]`)?.value : undefined;
 
     let html = "";
     if (startIdx > 0) {
@@ -534,7 +659,8 @@ export class TheaterUI {
 
       const swipes = Array.isArray(msg.swipes) ? msg.swipes : [];
       const swipeId = Number.isInteger(msg.swipe_id) ? msg.swipe_id : 0;
-      const showSwipe = canModify && !isUser && (i === lastAiIdx || (i === 0 && swipes.length > 1));
+      // ◀▶ 是转发酒馆原生切刷按钮，酒馆只认最后一楼（.last_mes）的切刷，其余楼层点了没反应或切错楼
+      const showSwipe = canModify && !isUser && !msg.is_system && i === chat.length - 1;
 
       const opsHtml = canModify
         ? `<div class="stc-th-msg-ops">
@@ -572,6 +698,10 @@ export class TheaterUI {
     }
 
     listEl.innerHTML = html;
+    if (editDraft !== undefined) {
+      const editArea = listEl.querySelector(`[data-edit-area="${this.editingIdx}"]`);
+      if (editArea) editArea.value = editDraft;
+    }
 
     // 开启状态栏渲染时，优先活体镜像酒馆原生已渲染 DOM（完整复活全局/卡内正则与酒馆助手/MVU 交互状态栏）
     if (this.renderHtmlBlocks) {
@@ -609,7 +739,9 @@ export class TheaterUI {
           const ta = listEl.querySelector(`[data-edit-area="${idx}"]`);
           const nextText = ta ? ta.value : "";
           this.editingIdx = -1;
-          this.actions.onEditFloor?.(idx, nextText);
+          if (this.actions.onEditFloor?.(idx, nextText) === false) {
+            this.editingIdx = idx; // 被拦下（如 AI 正在生成）：保留编辑框和草稿
+          }
         } else if (act === "delete" && idx >= 0) {
           this.actions.onDeleteFloor?.(idx);
         } else if (act === "swipe-left" && idx >= 0) {
@@ -661,7 +793,15 @@ export class TheaterUI {
     });
   }
 
+  // 右栏会随任何状态更新整块重绘：重绘前后保留正在打的字、焦点和光标位置
   renderRightPanel() {
+    const wrap = this.el?.querySelector('[data-th="right-panel"]');
+    const drafts = wrap ? collectPanelDrafts(wrap) : null;
+    this._renderRightPanelInner();
+    if (wrap && drafts) restorePanelDrafts(wrap, drafts);
+  }
+
+  _renderRightPanelInner() {
     if (!this.el) return;
     const wrap = this.el.querySelector('[data-th="right-panel"]');
     if (!wrap) return;
@@ -709,7 +849,12 @@ export class TheaterUI {
     const mySlot = isGuest ? (s.myPeerId || "") : "host";
     const ctx = this.getContext?.();
     const openingText = Array.isArray(ctx?.chat) && ctx.chat[0] ? String(ctx.chat[0].mes || "") : "";
-    const missingInOpening = !isGuest && roles.length > 0 ? detectMissingOpeningRoles(board, openingText) : [];
+    // 第 1 楼是玩家自己或系统消息时不提示重拍（重拍只能改角色开场白）
+    const firstMsg = Array.isArray(ctx?.chat) ? ctx.chat[0] : null;
+    const missingInOpening =
+      !isGuest && roles.length > 0 && !firstMsg?.is_user && !firstMsg?.is_system
+        ? detectMissingOpeningRoles(board, openingText)
+        : [];
 
     const statusBadge = board.analyzing
       ? "⏳ AI 提取中…"
@@ -728,7 +873,7 @@ export class TheaterUI {
         <div class="stc-card-mini-head">
           ${
             meta.avatarUrl
-              ? `<img class="stc-card-mini-av" src="${escapeHtml(meta.avatarUrl)}" alt="${escapeHtml(meta.name)}" onerror="this.style.display='none'"/>`
+              ? `<img class="stc-card-mini-av" src="${escapeHtml(meta.thumbUrl || meta.avatarUrl)}" alt="${escapeHtml(meta.name)}" onerror="this.style.display='none'"/>`
               : `<div class="stc-card-mini-av stc-card-mini-init">${escapeHtml(String(meta.name || "?").slice(0, 1))}</div>`
           }
           <div class="stc-card-mini-info">
@@ -946,7 +1091,7 @@ export class TheaterUI {
 
     wrap.querySelector('[data-ov="toggle-img"]')?.addEventListener("click", () => {
       this.showBigPortrait = !this.showBigPortrait;
-      this.renderOverviewPanel(wrap);
+      this.renderRightPanel();
     });
     wrap.querySelector('[data-ov="goto-cards"]')?.addEventListener("click", () => {
       this.rightPanel = "cards";
@@ -971,11 +1116,11 @@ export class TheaterUI {
     });
     wrap.querySelector('[data-ov="toggle-add-role"]')?.addEventListener("click", () => {
       this.showAddRole = !this.showAddRole;
-      this.renderOverviewPanel(wrap);
+      this.renderRightPanel();
     });
     wrap.querySelector('[data-ov="cancel-add-role"]')?.addEventListener("click", () => {
       this.showAddRole = false;
-      this.renderOverviewPanel(wrap);
+      this.renderRightPanel();
     });
     wrap.querySelector('[data-ov="save-role"]')?.addEventListener("click", () => {
       const name = wrap.querySelector('[data-ov="add-name"]')?.value?.trim() || "";
@@ -1018,7 +1163,7 @@ export class TheaterUI {
     });
     wrap.querySelector('[data-ov="toggle-clean"]')?.addEventListener("click", () => {
       this.showCleanProfile = !this.showCleanProfile;
-      this.renderOverviewPanel(wrap);
+      this.renderRightPanel();
     });
     wrap.querySelectorAll("[data-role-edit]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1094,7 +1239,7 @@ export class TheaterUI {
               ? `<div class="stc-lead" style="grid-column:1/-1;text-align:center;padding:18px 0;">未找到匹配的角色卡。</div>`
               : filtered
                   .map(({ c, idx }) => {
-                    const av = c.avatar ? `/characters/${encodeURIComponent(c.avatar)}` : "";
+                    const av = avatarThumbUrl(ctx, c.avatar);
                     const activeCls = idx === currentId ? " is-cur" : "";
                     return `
                       <button type="button" class="stc-poster-card${activeCls}" data-pick-char="${idx}">
@@ -1441,7 +1586,7 @@ export class TheaterUI {
     });
     wrap.querySelector('[data-wh="draw-spice"]')?.addEventListener("click", () => {
       this.spiceOffers = drawSpiceOffers(3);
-      this.renderWhisperPanel(wrap);
+      this.renderRightPanel();
     });
     wrap.querySelectorAll("[data-wh-spice]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1450,7 +1595,7 @@ export class TheaterUI {
         if (!picked) return;
         this.spiceOffers = [];
         this.actions.onSendWhisper?.(`[私密加料·${picked.kind}] ${picked.text}`, false);
-        this.renderWhisperPanel(wrap);
+        this.renderRightPanel();
       });
     });
 
@@ -1459,8 +1604,11 @@ export class TheaterUI {
     wrap.querySelector('[data-wh="send"]')?.addEventListener("click", () => {
       const txt = whInput?.value?.trim() || "";
       if (!txt) return;
+      const sticky = Boolean(whSticky?.checked);
+      // 发送前先清空草稿（含「持续生效」勾选），重绘时就不会再把已发出的内容填回来
       whInput.value = "";
-      this.actions.onSendWhisper?.(txt, Boolean(whSticky?.checked));
+      if (whSticky) whSticky.checked = false;
+      this.actions.onSendWhisper?.(txt, sticky);
     });
     wrap.querySelector('[data-wh="clear-all"]')?.addEventListener("click", () => {
       this.actions.onClearWhispers?.(null);

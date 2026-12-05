@@ -301,6 +301,8 @@ async function runUnitTests() {
   assert.deepEqual(commitPackets[0].payload.message.extra.status_panel, { mood: "calm", hp: 100 });
   hostEngine.stop();
 
+  await runHostHardeningTests();
+
   // 校验 GuestEngine 的 isSyncing 锁与 saveChat -> reloadCurrentChat 严格顺序
   const callOrder = [];
   const guestCtx = {
@@ -318,7 +320,8 @@ async function runUnitTests() {
     },
   };
   const guestEngine = new GuestEngine({
-    transport: { peers: [], async sendEncrypted() {} },
+    // 搭档只处理服务器 peer_list 里 role=host 的那个 peerId 发来的包
+    transport: { peers: [{ peerId: "h_unit", role: "host" }], async sendEncrypted() {} },
     getContext: () => guestCtx,
     getSettings: () => ({ roleName: "搭档角色" }),
   });
@@ -340,6 +343,592 @@ async function runUnitTests() {
   assert.equal(guestCtx.chat.length, 2);
   assert.deepEqual(guestCtx.chatMetadata, { variables: { day: 2 } });
   guestEngine.stop();
+
+  await runGuestHardeningTests();
+}
+
+// 房主引擎加固：搭档文字中和 / busy 不被斜杠命令卡死 / 小纸条挂对事件 / 删楼定位 / 踢人 / 角色秘密裁剪 / chat_metadata 白名单
+async function runHostHardeningTests() {
+  console.log("  -> 校验房主引擎加固（搭档文字中和、busy、小纸条、删楼、踢人、角色秘密、chat_metadata 白名单）...");
+  const { extractSafeChatMetadata } = await import("../src/protocol.js");
+
+  const et = {
+    GENERATION_STARTED: "generation_started",
+    GENERATION_AFTER_COMMANDS: "GENERATION_AFTER_COMMANDS",
+    GENERATION_ENDED: "generation_ended",
+    GENERATION_STOPPED: "generation_stopped",
+    STREAM_TOKEN_RECEIVED: "stream_token_received",
+    MESSAGE_SENT: "message_sent",
+    MESSAGE_RECEIVED: "message_received",
+    CHARACTER_MESSAGE_RENDERED: "character_message_rendered",
+    MESSAGE_EDITED: "message_edited",
+    MESSAGE_UPDATED: "message_updated",
+    MESSAGE_SWIPED: "message_swiped",
+    MESSAGE_SWIPE_DELETED: "message_swipe_deleted",
+    MESSAGE_DELETED: "message_deleted",
+    CHAT_CHANGED: "chat_id_changed",
+  };
+  const events = new EventEmitter();
+  const extPrompts = {};
+  const makeChat = (n, tag = "m") =>
+    Array.from({ length: n }, (_, i) => ({ name: i % 2 ? "房主" : "测试角色卡", is_user: i % 2 === 1, mes: `${tag}${i}`, send_date: `${tag}${i}`, extra: {} }));
+  const ctx = {
+    name1: "房主",
+    name2: "测试角色卡",
+    chat: makeChat(5),
+    chatMetadata: { variables: { day: 3 }, integrity: "host-uuid", world_info: "房主私有世界书", note_prompt: "房主作者注释" },
+    eventSource: events,
+    event_types: et,
+    setExtensionPrompt(key, value) {
+      extPrompts[key] = value;
+    },
+  };
+  const sent = [];
+  const kicked = [];
+  const transport = {
+    peerId: "h1",
+    peers: [
+      { peerId: "h1", role: "host" },
+      { peerId: "gA", role: "guest" },
+      { peerId: "gB", role: "guest" },
+    ],
+    async sendEncrypted(payload, to) {
+      sent.push({ payload: JSON.parse(JSON.stringify(payload)), to });
+    },
+    sendKick(peerId) {
+      kicked.push(peerId);
+    },
+  };
+  const injected = [];
+  let template = "{role}：{text}";
+  const host = new HostEngine({
+    transport,
+    getContext: () => ctx,
+    getSettings: () => ({ prefixTemplate: template, maxSyncMessages: 100 }),
+    injectAndSend: async (text) => {
+      injected.push(text);
+    },
+  });
+  const sentTo = (peerId, kind) => sent.filter((s) => s.to === peerId && s.payload.kind === kind);
+  host.start();
+
+  try {
+    // A12：chat_metadata 只外发白名单（不含 integrity / 世界书 / 作者注释）
+    assert.deepEqual(extractSafeChatMetadata(ctx), { variables: { day: 3 } });
+    await host.handleIncomingPayload({ kind: MSG_KIND.HELLO, nickname: "A", roleName: "{{user}}<b>" }, "gA");
+    await host.handleIncomingPayload({ kind: MSG_KIND.HELLO, nickname: "B", roleName: "B" }, "gB");
+    const fullToA = sentTo("gA", MSG_KIND.SYNC_FULL).at(-1);
+    assert.deepEqual(fullToA.payload.chatMetadata, { variables: { day: 3 } }, "SYNC_FULL must not leak integrity / private metadata");
+    assert.equal(host.guestProfiles.get("gA").roleName, "{​{user}}＜b>", "HELLO names must be neutralized on entry");
+
+    // A1：搭档台词进酒馆前中和宏 / HTML / EJS，整行以 / 开头时前置 U+200B
+    await host.handleIncomingPayload(
+      {
+        kind: MSG_KIND.GUEST_DRAFT,
+        roleName: "/delchat|",
+        text: "{{setglobalvar::k::v}}{{{persona}} ```html<body><script>alert(1)</script></body>``` &lt;% x %&gt;",
+      },
+      "gA"
+    );
+    const draftLine = injected.at(-1);
+    assert.ok(draftLine.startsWith("​/delchat|："), `guest line starting with / must be guarded, got ${JSON.stringify(draftLine)}`);
+    assert.ok(!draftLine.includes("{{") && !draftLine.includes("<") && !/&[#A-Za-z]/.test(draftLine), "guest text must not keep macros / tags / entities");
+    // 小纸条同样中和（每轮生成 ST 都会对 extension prompt 做宏替换）
+    await host.handleIncomingPayload({ kind: MSG_KIND.AI_WHISPER, text: "{{getglobalvar::secret}}<%= 1 %>", fromName: "<i>A</i>" }, "gA");
+    assert.ok(extPrompts.st_coop_whisper.includes("{​{getglobalvar") && !extPrompts.st_coop_whisper.includes("<"));
+    await host.clearWhispers(null);
+    // 合交：队列里有搭档草稿时合并行也要防 /；房主独自一条时原样放行（不破坏房主自己的斜杠命令）
+    template = "{text}";
+    host.mode = "batch";
+    await host.handleIncomingPayload({ kind: MSG_KIND.GUEST_DRAFT, text: "/delchat" }, "gB");
+    assert.equal(await host.flushBatchWithoutHost(), true);
+    assert.equal(injected.at(-1), "​/delchat");
+    assert.equal(await host.submitHostBatch("/echo 房主自己的命令"), true);
+    assert.equal(injected.at(-1), "/echo 房主自己的命令");
+    host.mode = "alt";
+    template = "{role}：{text}";
+
+    // A2：ST 拦截斜杠命令时只发 GENERATION_STARTED、不发 AFTER_COMMANDS / ENDED → busy 不能被锁住
+    events.emit(et.GENERATION_STARTED, "normal", {}, false);
+    assert.equal(host.busy, false, "GENERATION_STARTED alone (slash command) must NOT lock busy");
+    const injectedBefore = injected.length;
+    await host.handleIncomingPayload({ kind: MSG_KIND.GUEST_DRAFT, text: "继续前进" }, "gB");
+    assert.equal(injected.length, injectedBefore + 1, "guest draft must be accepted after a slash command");
+    events.emit(et.GENERATION_AFTER_COMMANDS, "quiet", {}, false);
+    assert.equal(host.busy, false, "quiet AFTER_COMMANDS must NOT lock busy");
+    events.emit(et.GENERATION_AFTER_COMMANDS, "normal", {}, false);
+    assert.equal(host.busy, true, "real generation (AFTER_COMMANDS) locks busy");
+    events.emit(et.GENERATION_ENDED, ctx.chat.length);
+    assert.equal(host.busy, false);
+
+    // A10：代拟的流式 token 不推给搭档
+    sent.length = 0;
+    events.emit(et.GENERATION_STARTED, "impersonate", {}, false);
+    events.emit(et.STREAM_TOKEN_RECEIVED, "代拟的房主台词");
+    await sleep(20);
+    assert.equal(sent.filter((s) => s.payload.kind === MSG_KIND.STREAM_CHUNK).length, 0, "impersonate stream must not be forwarded");
+
+    // A3：静默生成 / API 报错触发的 GENERATION_ENDED 不能销毁单轮小纸条；clearChat 后 CHAT_CHANGED 要重新挂上
+    await host.handleIncomingPayload({ kind: MSG_KIND.AI_WHISPER, text: "让雨停下", sticky: false }, "gA");
+    events.emit(et.GENERATION_STARTED, "quiet", {}, false);
+    events.emit(et.GENERATION_AFTER_COMMANDS, "quiet", {}, false);
+    events.emit(et.GENERATION_ENDED, ctx.chat.length);
+    events.emit(et.GENERATION_ENDED, ctx.chat.length);
+    assert.equal(host.whispers.length, 1, "quiet generation / bare GENERATION_ENDED must NOT consume once-whisper");
+    delete extPrompts.st_coop_whisper; // clearChat(): extension_prompts = {}
+    events.emit(et.CHAT_CHANGED, "chat-2");
+    assert.ok((extPrompts.st_coop_whisper || "").includes("让雨停下"), "whisper must be re-applied after CHAT_CHANGED");
+    await sleep(260);
+    events.emit(et.GENERATION_STARTED, "normal", {}, false);
+    events.emit(et.GENERATION_AFTER_COMMANDS, "normal", {}, false);
+    events.emit(et.MESSAGE_RECEIVED, 0, "first_message");
+    assert.equal(host.whispers.length, 1, "first_message must NOT consume once-whisper");
+    events.emit(et.MESSAGE_RECEIVED, ctx.chat.length - 1, "normal");
+    assert.equal(host.whispers.length, 0, "AI reply after armed generation consumes once-whisper");
+    assert.equal(extPrompts.st_coop_whisper, "");
+    events.emit(et.GENERATION_ENDED, ctx.chat.length);
+
+    // A4：CHAT_CHANGED 清掉旧聊天的待发落盘计时器（不能拿旧下标读新聊天的楼层）
+    await sleep(200);
+    sent.length = 0;
+    events.emit(et.MESSAGE_RECEIVED, 4, "normal");
+    events.emit(et.CHAT_CHANGED, "chat-3");
+    ctx.chat = makeChat(6, "n");
+    await sleep(300);
+    assert.equal(sent.filter((s) => s.payload.kind === MSG_KIND.MSG_COMMIT).length, 0, "stale commit timer must be cleared on CHAT_CHANGED");
+
+    // A6：删楼只靠影子签名定位；影子过期时走全量同步而不是猜成“删最后一楼”
+    host.refreshShadowSigs();
+    sent.length = 0;
+    ctx.chat.splice(2, 1);
+    events.emit(et.MESSAGE_DELETED, ctx.chat.length);
+    const delPatch = sent.find((s) => s.payload.kind === MSG_KIND.MSG_PATCH && s.payload.op === "delete");
+    assert.ok(delPatch && delPatch.payload.msgIdx === 2 && delPatch.payload.deleteCount === 1, "fresh shadow: DELETE patch at idx 2");
+    sent.length = 0;
+    ctx.chat[0] = { ...ctx.chat[0], mes: "影子里没记录的改动" };
+    ctx.chat.splice(2, 1);
+    events.emit(et.MESSAGE_DELETED, ctx.chat.length);
+    assert.ok(!sent.some((s) => s.payload.kind === MSG_KIND.MSG_PATCH), "stale shadow must NOT guess a delete index");
+    assert.ok(sent.some((s) => s.payload.kind === MSG_KIND.SYNC_FULL), "stale shadow falls back to SYNC_FULL");
+    assert.equal(host.revLog.length, 0);
+    // A5：旧版 ST 的 MESSAGE_EDITED 传字符串下标
+    sent.length = 0;
+    ctx.chat[1] = { ...ctx.chat[1], mes: "编辑过的第 1 楼" };
+    events.emit(et.MESSAGE_EDITED, "1");
+    await sleep(200);
+    const editPatch = sent.find((s) => s.payload.kind === MSG_KIND.MSG_PATCH);
+    assert.ok(editPatch && editPatch.payload.op === "edit" && editPatch.payload.msgIdx === 1, "string mesid edit must patch floor 1");
+    // 编辑时别的楼也变了 → 全量同步；删候选（MESSAGE_SWIPE_DELETED）按切刷补丁同步
+    sent.length = 0;
+    ctx.chat[0] = { ...ctx.chat[0], mes: "又一处影子外改动" };
+    ctx.chat[2] = { ...ctx.chat[2], mes: "第 2 楼编辑" };
+    events.emit(et.MESSAGE_UPDATED, 2);
+    await sleep(200);
+    assert.ok(!sent.some((s) => s.payload.kind === MSG_KIND.MSG_PATCH) && sent.some((s) => s.payload.kind === MSG_KIND.SYNC_FULL));
+    sent.length = 0;
+    ctx.chat[1] = { ...ctx.chat[1], mes: "删掉一个候选后", swipes: ["删掉一个候选后"], swipe_id: 0 };
+    events.emit(et.MESSAGE_SWIPE_DELETED, { messageId: 1, swipeId: 1, newSwipeId: 0 });
+    await sleep(200);
+    assert.ok(sent.some((s) => s.payload.kind === MSG_KIND.MSG_PATCH && s.payload.op === "swipe" && s.payload.msgIdx === 1));
+
+    // A11：角色秘密 / 目标只发给认领者本人
+    sent.length = 0;
+    await host.setRoleBoard({
+      roles: [
+        { id: "r1", name: "船长", secret: "密令", goal: "查清内鬼" },
+        { id: "r2", name: "大副", secret: "见过暗门", goal: "试探船长" },
+      ],
+      claims: { host: { roleId: "r1", roleName: "船长", playerLabel: "房主" }, gA: { roleId: "r2", roleName: "大副", playerLabel: "A" } },
+    });
+    const boardA = sentTo("gA", MSG_KIND.ROLE_BOARD).at(-1)?.payload.roleBoard;
+    const boardB = sentTo("gB", MSG_KIND.ROLE_BOARD).at(-1)?.payload.roleBoard;
+    assert.equal(sent.filter((s) => s.to === "all" && s.payload.kind === MSG_KIND.ROLE_BOARD).length, 0, "ROLE_BOARD must not be broadcast whole");
+    assert.equal(boardA.roles[1].secret, "见过暗门");
+    assert.equal(boardA.roles[0].secret, "", "host's role secret must not reach guests");
+    assert.ok(boardB.roles.every((r) => r.secret === "" && r.goal === ""), "unclaimed guest sees no secrets");
+    assert.equal(host.roleBoard.roles[0].secret, "密令", "host keeps the full board");
+    await host.handleIncomingPayload({ kind: MSG_KIND.HELLO, nickname: "B", roleName: "B" }, "gB");
+    assert.equal(sentTo("gB", MSG_KIND.WELCOME).at(-1).payload.roleBoard.roles[1].secret, "", "WELCOME board is trimmed too");
+
+    // A8：踢人后同一 peerId 重连被拒；审批原本关闭时自动打开，其他在场搭档保持已批准；释放被踢者认领的角色
+    assert.equal(host.requireApproval, false);
+    sent.length = 0;
+    host.kickGuest("gA");
+    assert.deepEqual(kicked, ["gA"]);
+    assert.equal(host.requireApproval, true, "kick must turn approval on");
+    assert.equal(host.isPeerApproved("gA"), false);
+    assert.equal(host.isPeerApproved("gB"), true, "other present guests stay approved");
+    assert.equal(host.roleBoard.claims.gA, undefined, "kicked guest's role claim released");
+    await sleep(20);
+    assert.equal(sentTo("gA", MSG_KIND.ROLE_BOARD).length, 0);
+    await host.handleIncomingPayload({ kind: MSG_KIND.HELLO, nickname: "A", roleName: "A" }, "gA");
+    assert.equal(sentTo("gA", MSG_KIND.ACCESS_DENIED).length, 1, "kicked peer re-HELLO must be denied");
+    assert.equal(sentTo("gA", MSG_KIND.SYNC_FULL).length + sentTo("gA", MSG_KIND.WELCOME).length, 0, "kicked peer gets no sync");
+    assert.equal(host.pendingGuests.has("gA"), false);
+
+    // A7：ST 停止键可见（后台静默生成）时不注入、不丢合交草稿
+    const stopEl = { style: { display: "flex" } };
+    globalThis.document = {
+      getElementById: (id) => (id === "mes_stop" ? stopEl : null),
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    try {
+      sent.length = 0;
+      const before = injected.length;
+      await host.handleIncomingPayload({ kind: MSG_KIND.GUEST_DRAFT, text: "趁静默生成插话" }, "gB");
+      assert.equal(injected.length, before, "must not inject while #mes_stop is visible");
+      assert.equal(sentTo("gB", MSG_KIND.ERROR_NOTICE).at(-1)?.payload.code, "INJECT_FAILED");
+      host.mode = "batch";
+      await host.handleIncomingPayload({ kind: MSG_KIND.GUEST_DRAFT, text: "合交草稿" }, "gB");
+      assert.equal(await host.submitHostBatch("房主台词"), false);
+      assert.equal(host.batchQueue.size, 1, "refused batch submit must keep guest drafts");
+      stopEl.style.display = "none";
+      assert.equal(await host.submitHostBatch("房主台词"), true);
+      assert.equal(host.batchQueue.size, 0);
+    } finally {
+      delete globalThis.document;
+    }
+  } finally {
+    host.stop();
+  }
+}
+
+// 模拟 ST 的多份聊天文件：getContext() 每次返回新对象（chatMetadata 是当时的快照，和 ST 一样），
+// /newchat 换新 chat_metadata 对象，saveChat 校验 integrity，reloadCurrentChat 重新读文件并触发 CHAT_CHANGED
+function makeFakeSillyTavern(name2) {
+  const eventSource = new EventEmitter();
+  const event_types = { CHAT_CHANGED: "CHAT_CHANGED" };
+  const st = { currentId: "mine", name2, newChatCount: 0 };
+  const files = {
+    mine: {
+      meta: { integrity: "mine-uuid", world_info: "我的世界书" },
+      messages: ["我自己的长篇旧档 #1", "#2", "#3"].map((mes) => ({ name: name2, is_user: false, mes })),
+    },
+  };
+  const chat = files.mine.messages.map((m) => ({ ...m }));
+  let chatMetadata = { ...files.mine.meta };
+  const loadChat = (id) => {
+    st.currentId = id;
+    chat.splice(0, chat.length, ...files[id].messages.map((m) => ({ ...m })));
+    chatMetadata = { ...files[id].meta };
+    eventSource.emit(event_types.CHAT_CHANGED, id);
+  };
+  const getContext = () => ({
+    name2: st.name2,
+    chat,
+    chatMetadata,
+    eventSource,
+    event_types,
+    getCurrentChatId: () => st.currentId,
+    async executeSlashCommandsWithOptions(text) {
+      assert.equal(text, "/newchat");
+      st.newChatCount += 1;
+      const id = `coop-${st.newChatCount}`;
+      files[id] = { meta: { integrity: `${id}-uuid` }, messages: [{ name: st.name2, is_user: false, mes: "开场白" }] };
+      loadChat(id);
+      return {};
+    },
+    async saveChat() {
+      const file = files[st.currentId];
+      assert.equal(chatMetadata.integrity, file.meta.integrity, "guest must never overwrite chat_metadata.integrity");
+      file.meta = { ...chatMetadata };
+      file.messages = chat.map((m) => ({ ...m }));
+    },
+    async reloadCurrentChat() {
+      loadChat(st.currentId);
+    },
+  });
+  return { st, files, loadChat, getContext };
+}
+
+// 搭档引擎加固：chat_metadata 白名单 / 联机专用聊天 / 只认房主 / 收包串行 / 本地生成拦截 / 分片上限
+async function runGuestHardeningTests() {
+  console.log("  -> 校验搭档引擎加固（chat_metadata 白名单、联机专用聊天、只认房主、收包串行、本地生成拦截、分片上限）...");
+  const fullSync = (rev, characterName, texts, chatMetadata = {}) => ({
+    kind: MSG_KIND.SYNC_FULL,
+    rev,
+    characterName,
+    startIdx: 0,
+    messages: texts.map((mes, i) => ({ name: i % 2 ? "房主" : characterName, is_user: i % 2 === 1, mes })),
+    chatMetadata,
+  });
+
+  // B1：只合并 variables；integrity / world_info 不动；__proto__ 不污染原型
+  {
+    const ctx = {
+      name2: "卡A",
+      chat: [],
+      chatMetadata: { integrity: "GUEST-uuid", world_info: "我的世界书" },
+      async saveChat() {},
+      async reloadCurrentChat() {},
+    };
+    const engine = new GuestEngine({
+      transport: { peers: [{ peerId: "h1", role: "host" }], async sendEncrypted() {} },
+      getContext: () => ctx,
+      getSettings: () => ({}),
+    });
+    engine.start();
+    const evilMeta = JSON.parse(
+      '{"integrity":"HOST-uuid","world_info":"房主世界书","persona":"x","variables":{"hp":1,"__proto__":{"polluted":1}},"__proto__":{"polluted":true}}'
+    );
+    await engine.handleIncomingPayload(fullSync(1, "卡A", ["开场"], evilMeta), "h1");
+    assert.equal(ctx.chatMetadata.integrity, "GUEST-uuid", "B1: integrity must stay guest's own");
+    assert.equal(ctx.chatMetadata.world_info, "我的世界书", "B1: world_info must not be overwritten");
+    assert.equal(ctx.chatMetadata.persona, undefined);
+    assert.deepEqual(ctx.chatMetadata.variables, { hp: 1 });
+    assert.equal(Object.getPrototypeOf(ctx.chatMetadata), Object.prototype, "B1: prototype must not be replaced");
+    assert.equal(Object.getPrototypeOf(ctx.chatMetadata.variables), Object.prototype);
+    assert.equal({}.polluted, undefined);
+    engine.stop();
+  }
+
+  // B3：多人房里别的搭档发 WELCOME / SYNC_FULL 一律丢弃，hostPeerId 只认 peer_list
+  {
+    const sent = [];
+    const ctx = { name2: "卡A", chat: [], chatMetadata: {}, async saveChat() {}, async reloadCurrentChat() {} };
+    const transport = {
+      peerId: "g_me",
+      peers: [
+        { peerId: "h_real", role: "host" },
+        { peerId: "g_me", role: "guest" },
+        { peerId: "g_evil", role: "guest" },
+      ],
+      async sendEncrypted(payload, to) {
+        sent.push({ kind: payload.kind, to });
+      },
+    };
+    const engine = new GuestEngine({ transport, getContext: () => ctx, getSettings: () => ({}) });
+    engine.start();
+    engine.handlePeersChanged(transport.peers);
+    await engine.handleIncomingPayload({ kind: MSG_KIND.WELCOME, hostName: "冒充者", mode: "alt" }, "g_evil");
+    await engine.handleIncomingPayload(fullSync(9, "卡A", ["伪造剧情"]), "g_evil");
+    assert.equal(engine.hostPeerId, "h_real", "B3: WELCOME from another guest must not hijack hostPeerId");
+    assert.notEqual(engine.hostName, "冒充者");
+    assert.equal(ctx.chat.length, 0, "B3: SYNC_FULL from another guest must be ignored");
+    sent.length = 0;
+    await engine.sendDraft("我的台词");
+    assert.deepEqual(sent, [{ kind: MSG_KIND.GUEST_DRAFT, to: "h_real" }]);
+    await engine.handleIncomingPayload(fullSync(9, "卡A", ["真剧情"]), "h_real");
+    assert.equal(ctx.chat[0]?.mes, "真剧情");
+    engine.stop();
+  }
+
+  // B2：搭档自己的聊天绝不被覆盖——首次同步新开专用聊天；切走暂停写入；切回自动要全量；卡不一致不写；刷新可复用
+  const sessionStore = new Map();
+  globalThis.sessionStorage = {
+    getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+    setItem: (k, v) => sessionStore.set(k, String(v)),
+    removeItem: (k) => sessionStore.delete(k),
+  };
+  try {
+    const fake = makeFakeSillyTavern("测试角色卡");
+    const sent = [];
+    const transport = {
+      roomId: "room-A",
+      peerId: "g_me",
+      peers: [{ peerId: "h_real", role: "host" }, { peerId: "g_me", role: "guest" }],
+      async sendEncrypted(payload, to) {
+        sent.push({ payload, to });
+      },
+    };
+    const engine = new GuestEngine({ transport, getContext: fake.getContext, getSettings: () => ({}) });
+    engine.start();
+    engine.handlePeersChanged(transport.peers);
+
+    await engine.handleIncomingPayload(
+      fullSync(3, "测试角色卡", ["h1", "h2"], { integrity: "HOST-uuid", variables: { day: 7 } }),
+      "h_real"
+    );
+    assert.equal(fake.st.newChatCount, 1, "B2: first SYNC_FULL must open a dedicated chat via /newchat");
+    assert.equal(fake.st.currentId, "coop-1");
+    assert.equal(engine.boundChatId, "coop-1");
+    assert.equal(fake.files.mine.messages.length, 3, "B2: guest's own chat must stay untouched");
+    assert.deepEqual(fake.files["coop-1"].messages.map((m) => m.mes), ["h1", "h2"]);
+    assert.deepEqual(fake.files["coop-1"].meta.variables, { day: 7 }, "variables must land in the NEW chat's metadata");
+    assert.equal(fake.files["coop-1"].meta.integrity, "coop-1-uuid");
+    assert.equal(engine.lastRev, 3);
+
+    // 搭档切去看自己的旧档：暂停写入，MSG_COMMIT / MSG_PATCH 都不能落到旧档
+    fake.loadChat("mine");
+    assert.equal(engine.chatPaused, true);
+    await engine.handleIncomingPayload(
+      { kind: MSG_KIND.MSG_COMMIT, rev: 4, msgIdx: 2, message: { name: "测试角色卡", is_user: false, mes: "h3" } },
+      "h_real"
+    );
+    await engine.handleIncomingPayload(
+      { kind: MSG_KIND.MSG_PATCH, op: "edit", rev: 5, msgIdx: 0, message: { name: "测试角色卡", is_user: false, mes: "改写" } },
+      "h_real"
+    );
+    assert.deepEqual(fake.files.mine.messages.map((m) => m.mes), ["我自己的长篇旧档 #1", "#2", "#3"], "B2: paused writes must not touch other chats");
+    assert.equal(engine.lastRev, 3, "skipped packets must not advance lastRev");
+
+    // 切回专用聊天：自动发 forceFull 的 HELLO
+    sent.length = 0;
+    fake.loadChat("coop-1");
+    assert.equal(engine.chatPaused, false);
+    const hello = sent.find((s) => s.payload.kind === MSG_KIND.HELLO);
+    assert.ok(hello && hello.to === "h_real" && hello.payload.forceFull === true && hello.payload.localRev === 0, "B2: switching back must request a full resync");
+    await engine.handleIncomingPayload(fullSync(5, "测试角色卡", ["h1", "h2", "h3"], { variables: { day: 8 } }), "h_real");
+    assert.equal(fake.st.newChatCount, 1);
+    assert.deepEqual(fake.files["coop-1"].messages.map((m) => m.mes), ["h1", "h2", "h3"]);
+    engine.stop();
+
+    // 刷新页面后重进同一房间：当前开着的就是上次的专用聊天 → 复用，不再 /newchat
+    const engine2 = new GuestEngine({ transport, getContext: fake.getContext, getSettings: () => ({}) });
+    engine2.start();
+    engine2.handlePeersChanged(transport.peers);
+    await engine2.handleIncomingPayload(fullSync(6, "测试角色卡", ["h1", "h2", "h3", "h4"]), "h_real");
+    assert.equal(fake.st.newChatCount, 1, "B2: same room after refresh must reuse the dedicated chat");
+    assert.equal(fake.files["coop-1"].messages.length, 4);
+
+    // 房主中途换卡：新卡剧情不能写进旧卡的专用聊天
+    await engine2.handleIncomingPayload(fullSync(7, "另一张卡", ["新卡开场"]), "h_real");
+    assert.equal(fake.files["coop-1"].messages.length, 4, "B2: host switching card must not write into old card's chat");
+    assert.equal(engine2.boundChatId, null);
+    engine2.stop();
+
+    // 搭档开着别的卡进房：不写入；切到同一张卡后自动要全量，再新开专用聊天
+    const fakeB = makeFakeSillyTavern("别的卡");
+    const sentB = [];
+    const transportB = { ...transport, roomId: "room-B", async sendEncrypted(payload, to) { sentB.push({ payload, to }); } };
+    const engine3 = new GuestEngine({ transport: transportB, getContext: fakeB.getContext, getSettings: () => ({}) });
+    engine3.start();
+    engine3.handlePeersChanged(transportB.peers);
+    await engine3.handleIncomingPayload(fullSync(2, "测试角色卡", ["h1"]), "h_real");
+    assert.equal(fakeB.st.newChatCount, 0, "B2: character mismatch must not open/write any chat");
+    assert.equal(fakeB.files.mine.messages.length, 3);
+    assert.equal(engine3.characterMismatch, true);
+    sentB.length = 0;
+    fakeB.st.name2 = "测试角色卡";
+    fakeB.loadChat("mine");
+    assert.ok(sentB.some((s) => s.payload.kind === MSG_KIND.HELLO && s.payload.forceFull === true), "B2: switching to the right card must auto-request a full resync");
+    await engine3.handleIncomingPayload(fullSync(2, "测试角色卡", ["h1"]), "h_real");
+    assert.equal(fakeB.st.newChatCount, 1);
+    assert.equal(fakeB.files.mine.messages.length, 3);
+    assert.deepEqual(fakeB.files["coop-1"].messages.map((m) => m.mes), ["h1"]);
+    engine3.stop();
+    assert.equal(fakeB.getContext().eventSource.listenerCount("CHAT_CHANGED"), 0, "stop() must remove CHAT_CHANGED listener");
+  } finally {
+    delete globalThis.sessionStorage;
+  }
+
+  // B4：两个同步包相隔 10ms 到达（不 await，和 index.js 一样），ST reloadCurrentChat 忙时直接返回
+  {
+    const file = { messages: [] };
+    let isChatSaving = false;
+    let mutexBusy = false;
+    const chat = [];
+    const ctx = {
+      name2: "C",
+      chat,
+      chatMetadata: {},
+      async saveChat() {
+        while (isChatSaving) await sleep(100);
+        isChatSaving = true;
+        const snap = chat.map((m) => ({ ...m }));
+        await sleep(30);
+        file.messages = snap;
+        isChatSaving = false;
+      },
+      async reloadCurrentChat() {
+        if (mutexBusy) return;
+        mutexBusy = true;
+        try {
+          chat.length = 0;
+          await sleep(95);
+          chat.splice(0, chat.length, ...file.messages.map((m) => ({ ...m })));
+        } finally {
+          mutexBusy = false;
+        }
+      },
+    };
+    let resyncRequested = 0;
+    const engine = new GuestEngine({
+      transport: { peers: [{ peerId: "h1", role: "host" }], async sendEncrypted(p) { if (p.kind === MSG_KIND.HELLO) resyncRequested += 1; } },
+      getContext: () => ctx,
+      getSettings: () => ({}),
+    });
+    engine.start();
+    const base = [0, 1, 2, 3].map((i) => ({ name: "C", is_user: false, mes: `m${i}`, swipes: [`m${i}`], swipe_id: 0 }));
+    await engine.handleIncomingPayload({ kind: MSG_KIND.SYNC_FULL, rev: 1, characterName: "C", startIdx: 0, messages: base, chatMetadata: {} }, "h1");
+    const sw = (id) => ({ name: "C", is_user: false, mes: `m3-s${id}`, swipes: ["m3", "m3-s1", "m3-s2"], swipe_id: id });
+    const p1 = engine.handleIncomingPayload({ kind: MSG_KIND.MSG_PATCH, op: "swipe", msgIdx: 3, rev: 2, message: sw(1), chatMetadata: {} }, "h1");
+    await sleep(10);
+    const p2 = engine.handleIncomingPayload({ kind: MSG_KIND.MSG_PATCH, op: "swipe", msgIdx: 3, rev: 3, message: sw(2), chatMetadata: {} }, "h1");
+    await Promise.all([p1, p2]);
+    assert.equal(chat.length, 4, "B4: in-memory chat must not be emptied by overlapping syncs");
+    assert.equal(file.messages.length, 4, "B4: saved chat must not be emptied by overlapping syncs");
+    assert.equal(chat[3].mes, "m3-s2");
+    assert.equal(file.messages[3].mes, "m3-s2");
+    assert.equal(engine.lastRev, 3);
+    assert.equal(resyncRequested, 0);
+    // rev 只增不减
+    await engine.handleIncomingPayload({ kind: MSG_KIND.SYNC_UP_TO_DATE, rev: 2, characterName: "C" }, "h1");
+    assert.equal(engine.lastRev, 3, "B4: lastRev must never go backwards");
+    engine.stop();
+  }
+
+  // B5 / B6：回车发送设置、重新生成 / 继续 / overswipe 拦截
+  {
+    const ctx = {
+      name2: "C",
+      chat: [{ name: "C", is_user: false, mes: "a", swipes: ["a", "b"], swipe_id: 0 }],
+      chatMetadata: {},
+      sendOnEnter: false,
+      shouldSendOnEnter() {
+        return this.sendOnEnter;
+      },
+    };
+    const engine = new GuestEngine({
+      transport: { peers: [{ peerId: "h1", role: "host" }], async sendEncrypted() {} },
+      getContext: () => ctx,
+      getSettings: () => ({}),
+    });
+    engine.start();
+    const fakeEvent = (fields) => {
+      const ev = { prevented: false, stopped: false, ...fields };
+      ev.preventDefault = () => { ev.prevented = true; };
+      ev.stopPropagation = () => { ev.stopped = true; };
+      ev.stopImmediatePropagation = () => { ev.stopped = true; };
+      return ev;
+    };
+    const enter = fakeEvent({ key: "Enter", target: { id: "send_textarea" } });
+    engine.handleDocumentKeydownCapture(enter);
+    assert.equal(enter.prevented, false, "B6: Enter must insert a newline when ST send-on-enter is off");
+    ctx.sendOnEnter = true;
+    const enter2 = fakeEvent({ key: "Enter", target: { id: "send_textarea" } });
+    engine.handleDocumentKeydownCapture(enter2);
+    assert.equal(enter2.prevented, true, "Enter must be intercepted when ST send-on-enter is on");
+
+    const regen = fakeEvent({ type: "click", target: { closest: (sel) => (sel.includes("#option_regenerate") ? {} : null) } });
+    engine.handleDocumentClickCapture(regen);
+    assert.equal(regen.prevented && regen.stopped, true, "B5: regenerate must be blocked for guests");
+
+    const swipeEl = { closest: (sel) => (sel === ".swipe_right" ? swipeEl : null) };
+    const browse = fakeEvent({ type: "click", target: swipeEl });
+    engine.handleDocumentClickCapture(browse);
+    assert.equal(browse.prevented, false, "B5: browsing an existing swipe must be allowed");
+    ctx.chat[0].swipe_id = 1;
+    const overswipe = fakeEvent({ type: "click", target: swipeEl });
+    engine.handleDocumentClickCapture(overswipe);
+    assert.equal(overswipe.prevented, true, "B5: overswipe on the last message must be blocked");
+    engine.stop();
+  }
+
+  // B7：分片重组上限
+  {
+    const tr = new CoopTransport({ relayUrl: "ws://127.0.0.1:1", roomId: "x".repeat(8), key: null, peerId: "h", role: "host" });
+    assert.equal(tr.receiveChunk("g", { id: "big", idx: 0, total: 2, data: "x".repeat(44 * 1024 + 1) }), null);
+    assert.equal(tr.chunkBuffers.size, 0, "B7: oversized piece must be dropped without buffering");
+    tr.receiveChunk("g", { id: "c1", idx: 0, total: 2, data: '{"a":' });
+    assert.equal(tr.receiveChunk("g", { id: "c1", idx: 200, total: 256, data: "1}" }), null);
+    assert.equal(tr.chunkBuffers.get("g:c1").received, 1, "B7: total mismatching the first piece must be dropped");
+    for (let i = 0; i < 40; i++) tr.receiveChunk("g", { id: `leak${i}`, idx: 0, total: 256, data: "y".repeat(1024) });
+    assert.ok(tr.chunkBuffers.size <= 8, `B7: at most 8 chunk buffers, got ${tr.chunkBuffers.size}`);
+    tr.receiveChunk("h2", { id: "ok", idx: 1, total: 2, data: '"b"}' });
+    assert.deepEqual(tr.receiveChunk("h2", { id: "ok", idx: 0, total: 2, data: '{"a":' }), { a: "b" });
+  }
 }
 
 async function runLiveRelayTests(baseHttpUrl) {
@@ -454,7 +1043,8 @@ async function runLiveRelayTests(baseHttpUrl) {
     name1: "房主",
     name2: "COOP LINK",
     chat: longHistory,
-    chatMetadata: { mvu_state: { chapter: 3, mood: "tense" } },
+    // 只有 variables 会外发；integrity / 世界书等房主私有键不能到搭档那边
+    chatMetadata: { variables: { chapter: 3, mood: "tense" }, integrity: "host-integrity-uuid", world_info: "房主私有世界书" },
     eventSource: hostEvents,
     event_types: eventTypes,
     setExtensionPrompt(key, value) {
@@ -564,7 +1154,7 @@ async function runLiveRelayTests(baseHttpUrl) {
     // 等待大快照分片端到端解密并落盘对齐
     await waitFor(() => guestCtx.chat.length === 16 && guestCtx.reloadedCount >= 1, 8000, "SYNC_FULL multi-chunk");
     assert.equal(guestCtx.chat[15].mes, hostCtx.chat[15].mes);
-    assert.deepEqual(guestCtx.chatMetadata, { mvu_state: { chapter: 3, mood: "tense" } });
+    assert.deepEqual(guestCtx.chatMetadata, { variables: { chapter: 3, mood: "tense" } });
 
     // 搭档发台词 -> 房主注入并触发 AI -> 搭档落盘同步两条新消息（用户消息 + 带 extra 的 AI 回复）
     const ok = await guestEngine.sendDraft("左满舵，避开前方的星云乱流！");
@@ -745,7 +1335,12 @@ async function runLiveRelayTests(baseHttpUrl) {
     await waitFor(() => guestEngine.whisperSummary.length === 2, 5000, "Guest received whisper summary count");
     assert.equal(guestEngine.whisperSummary[1].text, undefined, "Whisper summary must not leak plaintext to guests");
 
-    // 触发一次 GENERATION_ENDED：仅下轮生效的小纸条必须自动销毁，持续小纸条保留
+    // 单独的 GENERATION_ENDED（静默生成 / API 报错也会发）不能销毁小纸条
+    hostEvents.emit(eventTypes.GENERATION_ENDED);
+    assert.equal(hostEngine.whispers.length, 2, "bare GENERATION_ENDED must NOT consume once-whisper");
+    // 真正的生成开始后、AI 回复落地（MESSAGE_RECEIVED）：仅下轮生效的小纸条自动销毁，持续小纸条保留
+    hostEvents.emit(eventTypes.GENERATION_STARTED, "normal", {}, false);
+    hostEvents.emit(eventTypes.MESSAGE_RECEIVED, hostCtx.chat.length - 1, "normal");
     hostEvents.emit(eventTypes.GENERATION_ENDED);
     await waitFor(() => hostEngine.whispers.length === 1 && hostEngine.whispers[0].sticky === true, 4000, "Once-whisper auto-consumed");
     assert.ok(!(extensionPrompts.get("st_coop_whisper") || "").includes("脚步声"));
@@ -784,6 +1379,10 @@ async function runLiveRelayTests(baseHttpUrl) {
       5000,
       "Host & Guest synced ROLE_CLAIM"
     );
+    // 角色秘密只发给认领者本人：搭档看得到自己认领的大副，看不到房主船长的
+    await waitFor(() => guestEngine.roleBoard?.roles?.[1]?.secret === "见过暗门", 5000, "Guest received own role secret");
+    assert.equal(guestEngine.roleBoard.roles[0].secret, "", "Host role secret must not reach guest");
+    assert.equal(guestEngine.roleBoard.roles[0].goal, "");
   } finally {
     hostEngine.stop();
     guestEngine.stop();

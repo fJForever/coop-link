@@ -3,6 +3,7 @@
 // 2. 兜底与伴侣页：自动执行角色卡 regex_scripts + 完整 HTML/Style/Script/SVG 沙盒 iframe 自适应渲染
 
 let frameSeq = 0;
+let mirrorSeq = 0;
 let resizeListenerInstalled = false;
 
 export function escapeHtml(str) {
@@ -378,6 +379,15 @@ export function mirrorLiveSTFloorDom(floorIdx, targetEl) {
 
   clonedIframes.forEach((cFrame, idx) => {
     const oFrame = origIframes[idx];
+    // 酒馆助手 iframe 的 id/name 都是 TH-message--楼层--序号，监听表按这个名字分组，iframe 卸载时会把同名监听整组清掉。
+    // 克隆体若沿用原 name，剧场每次重绘都会顺手清掉原楼层状态栏的监听 → 改成带后缀的独立名字
+    // （酒馆助手解析楼层号的正则允许 _数字 后缀），其余 name 直接去掉。
+    const origName = cFrame.getAttribute("name") || "";
+    if (/^TH-message--\d+--\d+$/.test(origName)) {
+      cFrame.setAttribute("name", `${origName}_${++mirrorSeq}`);
+    } else if (origName) {
+      cFrame.removeAttribute("name");
+    }
     cFrame.classList.add("stc-mirror-iframe");
     cFrame.style.width = "100%";
     cFrame.style.maxWidth = "100%";

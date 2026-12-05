@@ -23,7 +23,6 @@ import { TheaterUI } from "./src/theater-ui.js";
 import {
   analyzeCardWithST,
   buildRoleCastPrompt,
-  deleteCachedCardAnalysis,
   exportCardAnalysisJson,
   extractActiveCharacterPayload,
   getCachedCardAnalysis,
@@ -38,7 +37,8 @@ const EXTENSION_KEY = "st-coop";
 const LOCAL_STORAGE_KEY = "st_coop_settings_v1";
 const PEER_SESSION_KEY = "st_coop_peer_ids_v1";
 const ROLE_PROMPT_KEY = "st_coop_roles";
-const SOLO_WHISPER_PROMPT_KEY = "st_coop_whisper";
+// 单人纸条单独一个 key，不和房主引擎的 "st_coop_whisper" 互相覆盖
+const SOLO_WHISPER_PROMPT_KEY = "st_coop_whisper_solo";
 
 function isSTActuallyGenerating() {
   if (typeof document === "undefined") return false;
@@ -148,6 +148,10 @@ class STCoopController {
     this.engine = null;
     this.inviteCode = "";
     this.soloWhispers = [];
+    this.soloWhisperArmed = false; // 本轮正式生成已带上单人纸条，等回复落地再销毁「仅下轮」纸条
+    this.lastGenType = "";
+    this.busyWatchdog = null;
+    this.lastDecryptErrorAt = 0;
     this.savedRoleBackup = null;
     this.roleBoard = {
       fingerprint: "",
@@ -310,14 +314,24 @@ class STCoopController {
       }
     };
 
+    // 记下最近一次生成的类型（quiet = AI 深度提取 / 重拍开场白 / 总结等后台生成，impersonate = 代写玩家台词）
     es.on(et.GENERATION_STARTED, (type, _options, dryRun) => {
+      if (dryRun) return;
+      this.lastGenType = type || "normal";
+    });
+    // 斜杠命令被截走、没连 API 时 ST 发了 STARTED 却不会发 ENDED，所以 busy 挂在 AFTER_COMMANDS 上（旧版没有就退回 STARTED）
+    es.on(et.GENERATION_AFTER_COMMANDS || et.GENERATION_STARTED, (type, _options, dryRun) => {
       if (dryRun || type === "quiet" || type === "impersonate") return;
+      // 编辑 / 删除 / 重拍开场白会 reloadCurrentChat，酒馆的 clearChat 会清空所有扩展提示词：每轮正式生成前补注入
+      this.applySoloWhispersToST();
+      this.applyRolePromptToST();
+      this.soloWhisperArmed = true;
       this.theater.updateState({ busy: true });
+      this.startBusyWatchdog();
     });
     es.on(et.GENERATION_ENDED, () => {
       this.theater.clearLiveStream();
       this.theater.updateState({ busy: false });
-      this.consumeSoloOnceWhispers();
       this.applyRolePromptToST();
       setTimeout(() => refresh(true), 120);
       setTimeout(() => refresh(false), 550);
@@ -333,7 +347,19 @@ class STCoopController {
       }
     });
     es.on(et.MESSAGE_SENT, () => refresh(true));
-    es.on(et.MESSAGE_RECEIVED, () => {
+    es.on(et.MESSAGE_RECEIVED, (_mesId, type) => {
+      // 「仅下轮」纸条等正式剧情回复落地才销毁：开场白、斜杠命令插入的消息、后台 quiet 生成都不算（旧版 ST 不带 type，按最近一次生成类型判断）
+      const genType = type || this.lastGenType;
+      if (
+        this.soloWhisperArmed &&
+        type !== "first_message" &&
+        type !== "command" &&
+        genType !== "quiet" &&
+        genType !== "impersonate"
+      ) {
+        this.soloWhisperArmed = false;
+        this.consumeSoloOnceWhispers();
+      }
       this.applyRolePromptToST();
       setTimeout(() => refresh(true), 160);
     });
@@ -348,6 +374,7 @@ class STCoopController {
       setTimeout(() => refresh(false), 550);
     });
     es.on(et.CHAT_CHANGED, () => {
+      this.soloWhisperArmed = false;
       this.theater.clearLiveStream();
       this.theater.updateState({ busy: false });
       setTimeout(() => {
@@ -358,6 +385,28 @@ class STCoopController {
     });
 
     window.addEventListener("st-coop:synced", () => refresh(true));
+  }
+
+  // 看门狗：剧场显示「正在生成」时每秒看一眼酒馆停止键，连续 3 秒不在生成就解除 busy（防止漏发 ENDED 卡死发送键）
+  startBusyWatchdog() {
+    if (this.busyWatchdog) return;
+    let idleTicks = 0;
+    const stop = () => {
+      clearInterval(this.busyWatchdog);
+      this.busyWatchdog = null;
+    };
+    this.busyWatchdog = setInterval(() => {
+      // 搭档端的 busy 跟随房主同步，不归这里管；已经不 busy 就收工
+      if (this.role === "guest" || !this.theater.state.busy) {
+        stop();
+        return;
+      }
+      idleTicks = isSTActuallyGenerating() ? 0 : idleTicks + 1;
+      if (idleTicks >= 3) {
+        stop();
+        this.theater.updateState({ busy: false });
+      }
+    }, 1000);
   }
 
   registerSlashCommands() {
@@ -511,6 +560,8 @@ class STCoopController {
 
       this.role = "host";
       this.inviteCode = inviteCode;
+      // 房主引擎有自己的纸条注入；单人纸条先撤下，回到单人再恢复（免得单人「仅下轮」纸条在联机里每轮残留）
+      this.applySoloWhispersToST();
 
       const transport = this.buildTransport({
         roomId,
@@ -546,6 +597,7 @@ class STCoopController {
           };
           this.ui.updateState(patch);
           this.theater.updateState({ ...patch, inviteCode });
+          if (state.busy) this.startBusyWatchdog();
         },
       });
 
@@ -603,6 +655,7 @@ class STCoopController {
 
       this.role = "guest";
       this.inviteCode = inviteCode;
+      this.applySoloWhispersToST(); // 联机期间撤下单人纸条注入
 
       const transport = this.buildTransport({
         roomId,
@@ -697,9 +750,11 @@ class STCoopController {
         }
       },
       onPayload: (payload, from) => {
-        if (this.role === "guest" && payload?.kind === "STREAM_CHUNK" && typeof payload.text === "string") {
+        // 搭档端只认房主发来的直播预览，别的搭档不能往剧场里塞假文字
+        const fromHost = this.role !== "guest" || this.engine?.isFromHost?.(from) === true;
+        if (this.role === "guest" && fromHost && payload?.kind === "STREAM_CHUNK" && typeof payload.text === "string") {
           this.theater.updateLiveStream(payload.text, payload.characterName || "");
-        } else if (this.role === "guest" && (payload?.kind === "MSG_COMMIT" || payload?.kind === "SYNC_FULL")) {
+        } else if (this.role === "guest" && fromHost && (payload?.kind === "MSG_COMMIT" || payload?.kind === "SYNC_FULL")) {
           this.theater.clearLiveStream();
         }
         if (this.engine && typeof this.engine.handleIncomingPayload === "function") {
@@ -712,6 +767,10 @@ class STCoopController {
         notifyUser("error", `中转错误 (${code})：${message}`);
       },
       onDecryptError: () => {
+        // 节流：10 秒内最多提示一次，坏包连发时不刷屏
+        const now = Date.now();
+        if (now - this.lastDecryptErrorAt < 10000) return;
+        this.lastDecryptErrorAt = now;
         notifyUser("error", "解密失败：房间口令不匹配或数据被损坏，请核对完整邀请码。");
       },
       onKicked: (reason) => {
@@ -826,7 +885,8 @@ class STCoopController {
   applySoloWhispersToST() {
     const ctx = getSTContext();
     if (!ctx || typeof ctx.setExtensionPrompt !== "function") return;
-    if (this.soloWhispers.length === 0) {
+    // 单人纸条只在单人模式注入；联机时清空（房主引擎另有纸条）
+    if (this.role !== "idle" || this.soloWhispers.length === 0) {
       try { ctx.setExtensionPrompt(SOLO_WHISPER_PROMPT_KEY, "", 1, 1); } catch {}
       return;
     }
@@ -1150,9 +1210,7 @@ class STCoopController {
       pendingSave: true,
       canRevert: Boolean(this.savedRoleBackup),
     };
-    if (nextRoles.length === 0 && fp) {
-      deleteCachedCardAnalysis(fp);
-    }
+    // 删光人物也只是预览，本地存档只在点「保存」时改写
     this.applyRolePromptToST();
     this.pushRoleBoardUpdate();
     notifyUser("info", `已移除人物「${target?.name || roleId}」。`);
@@ -1166,6 +1224,11 @@ class STCoopController {
     const ctx = getSTContext();
     if (!ctx || !Array.isArray(ctx.chat)) {
       notifyUser("warning", "未检测到当前酒馆对话上下文。");
+      return;
+    }
+    // 重拍会把新开场塞进第 1 楼的候选里：第 1 楼是玩家自己或系统消息时不能动
+    if (ctx.chat[0] && (ctx.chat[0].is_user || ctx.chat[0].is_system)) {
+      notifyUser("warning", "第 1 楼不是角色开场白，不能重拍。");
       return;
     }
     this.roleBoard = { ...this.roleBoard, rewritingOpening: true };
@@ -1324,12 +1387,16 @@ class STCoopController {
 
   handleTheaterRegenerate() {
     if (this.role === "guest") return;
+    // 优先点酒馆原生「重新生成」菜单项：自带防重入（生成中不会再触发）和群聊分支
+    const regenOption = document.getElementById("option_regenerate");
+    if (regenOption) {
+      regenOption.click();
+      return;
+    }
     const ctx = getSTContext();
     if (typeof ctx?.generate === "function") {
       ctx.generate("regenerate");
-      return;
     }
-    document.getElementById("option_regenerate")?.click();
   }
 
   handleTheaterSwipe(idx, dir) {
@@ -1343,10 +1410,20 @@ class STCoopController {
     }
   }
 
-  async handleTheaterEdit(idx, nextText) {
+  // 先同步判断能不能改：返回 false 时剧场保留编辑框和草稿
+  handleTheaterEdit(idx, nextText) {
     if (this.role === "guest") return;
     const ctx = getSTContext();
     if (!ctx || !Array.isArray(ctx.chat) || !ctx.chat[idx]) return;
+    // 生成中改楼会 reloadCurrentChat（先 clearChat），会把正在写入的回复清掉
+    if (isSTActuallyGenerating()) {
+      notifyUser("warning", "AI 正在生成回复，请等生成结束（或先点停止）再保存修改。");
+      return false;
+    }
+    return this.applyTheaterEdit(ctx, idx, nextText);
+  }
+
+  async applyTheaterEdit(ctx, idx, nextText) {
     ctx.chat[idx].mes = nextText;
     if (Array.isArray(ctx.chat[idx].swipes) && Number.isInteger(ctx.chat[idx].swipe_id)) {
       ctx.chat[idx].swipes[ctx.chat[idx].swipe_id] = nextText;
@@ -1361,6 +1438,32 @@ class STCoopController {
     if (this.role === "guest") return;
     const ctx = getSTContext();
     if (!ctx || !Array.isArray(ctx.chat) || !ctx.chat[idx]) return;
+    if (isSTActuallyGenerating()) {
+      notifyUser("warning", "AI 正在生成回复，请等生成结束（或先点停止）再删除楼层。");
+      return;
+    }
+    // 优先走酒馆原生删除：自带确认弹窗，同步楼层 DOM 与编号，不用整页重载聊天
+    if (typeof ctx.deleteMessage === "function" && document.querySelector(`#chat .mes[mesid="${idx}"]`)) {
+      try {
+        await ctx.deleteMessage(idx, undefined, true);
+      } catch (err) {
+        notifyUser("error", `删除楼层失败：${err?.message || err}`);
+      }
+      this.theater.refreshStory(false);
+      return;
+    }
+    // 旧版酒馆（没有 deleteMessage）或该楼不在酒馆页面里：先确认再删
+    const confirmText = `确定删除第 ${idx + 1} 楼吗？删除后无法恢复。`;
+    let confirmed = false;
+    try {
+      confirmed =
+        typeof ctx.Popup?.show?.confirm === "function"
+          ? await ctx.Popup.show.confirm("删除楼层", confirmText)
+          : window.confirm(confirmText);
+    } catch {
+      confirmed = window.confirm(confirmText);
+    }
+    if (!confirmed || !ctx.chat[idx] || isSTActuallyGenerating()) return;
     ctx.chat.splice(idx, 1);
     if (typeof ctx.saveChat === "function") await ctx.saveChat();
     if (typeof ctx.reloadCurrentChat === "function") await ctx.reloadCurrentChat();
@@ -1440,6 +1543,14 @@ class STCoopController {
     }
     this.role = "idle";
     this.inviteCode = "";
+    // 散场 / 被踢 / 换房码：认领只留房主本人和 AI 两个槽位，清掉搭档的，免得 AI 提示词还写着已离场的玩家
+    const prevClaims = this.roleBoard.claims || {};
+    const keptClaims = {};
+    if (prevClaims.host) keptClaims.host = prevClaims.host;
+    if (prevClaims.ai) keptClaims.ai = prevClaims.ai;
+    this.roleBoard = { ...this.roleBoard, claims: keptClaims };
+    this.applyRolePromptToST();
+    this.applySoloWhispersToST(); // 回到单人：恢复单人纸条注入
     const resetPatch = {
       role: "idle",
       inviteCode: "",
@@ -1453,13 +1564,13 @@ class STCoopController {
       myDraft: null,
       pendingGuests: [],
       privateChat: [],
-      whispers: [],
+      whispers: this.soloWhispers.slice(),
       whisperSummary: [],
       rev: 0,
     };
     this.ui.updateState(resetPatch);
     this.theater.clearLiveStream();
-    this.theater.updateState(resetPatch);
+    this.theater.updateState({ ...resetPatch, roleBoard: { ...this.roleBoard }, myPeerId: "host" });
   }
 }
 

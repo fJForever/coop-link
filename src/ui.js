@@ -160,6 +160,11 @@ export class CoopUI {
 
     this.mountPhone();
     this.mountOrb();
+    // 窗口尺寸变化（旋转屏幕 / 缩放浏览器）时把拖过的悬浮球夹回屏幕内；mount 会被重复调用，只注册一次
+    if (!this.resizeBound) {
+      this.resizeBound = true;
+      window.addEventListener("resize", () => this.clampToViewport(this.orbEl));
+    }
     this.mountDrawerLauncher();
     this.mountExtensionMenuItem();
     this.ensureQrShortcutMounted();
@@ -1230,8 +1235,11 @@ export class CoopUI {
     if (!this.orbEl) return;
     const s = this.currentState;
     const shouldShow = this.phoneView === "orb" && (s.alwaysShowOrb || isActive);
+    const wasHidden = this.orbEl.classList.contains("st-coop-hidden");
     this.orbEl.classList.toggle("st-coop-hidden", !shouldShow);
     this.orbEl.setAttribute("data-orb-style", s.orbStyle === "clapper" ? "clapper" : "ball");
+    // 隐藏期间窗口可能变过尺寸：重新显示时夹回屏幕内
+    if (shouldShow && wasHidden) this.clampToViewport(this.orbEl);
     this.orbEl.classList.toggle("stc-orb-busy", Boolean(isActive && s.busy));
 
     const dot = this.orbEl.querySelector('[data-role="orb-dot"]');

@@ -6,7 +6,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "fJForever",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "homePage": "https://github.com/fJForever/coop-link",
   "auto_update": true,
   "minimum_client_version": "1.12.6"

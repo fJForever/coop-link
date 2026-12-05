@@ -1027,6 +1027,10 @@
   transition: none !important;
   cursor: grabbing !important;
 }
+/* 剧场全屏时藏起悬浮球（球层级比剧场高，会压住手机端输入区；剧场右上角有关闭和场控小窗出口） */
+body.stc-theater-open #st-coop-orb {
+  display: none !important;
+}
 
 /* 形态 ①：球状悬浮球（紧凑 54x54 圆形印章球） */
 #st-coop-orb[data-orb-style="ball"] {
