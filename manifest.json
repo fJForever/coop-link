@@ -1,0 +1,13 @@
+{
+  "display_name": "COOP LINK (ST-Coop 酒馆联机)",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "fJForever",
+  "version": "0.3.0",
+  "homePage": "https://github.com/fJForever/coop-link",
+  "auto_update": true,
+  "minimum_client_version": "1.12.6"
+}

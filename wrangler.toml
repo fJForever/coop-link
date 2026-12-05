@@ -1,0 +1,23 @@
+name = "st-coop-relay"
+main = "worker/src/index.ts"
+compatibility_date = "2026-06-01"
+
+[vars]
+MAX_PEERS_PER_ROOM = "6"
+MAX_FRAME_BYTES = "524288"
+
+# Phase 3：同一 Worker 边缘托管手机免装轻量伴侣页（零额外服务器，静态资源不消耗 Worker 请求配额）
+[assets]
+directory = "companion"
+binding = "ASSETS"
+run_worker_first = ["/health", "/ws/*"]
+
+[durable_objects]
+bindings = [
+  { name = "COOP_ROOM", class_name = "CoopRoomDO" }
+]
+
+# Cloudflare 免费版强制要求使用 new_sqlite_classes
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CoopRoomDO"]

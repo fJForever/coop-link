@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="link-night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>COOP·LINK 手机联机伴侣页</title>
+  <link rel="stylesheet" href="./companion.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="top">
+      <div class="top-l">
+        <div id="clap" class="clap">
+          <div class="arm"></div>
+          <div class="bd">LINK</div>
+        </div>
+        <div class="ttl">
+          <div id="top-title" class="name">COOP<i>·</i>LINK 伴侣页</div>
+          <div class="meta">
+            <span id="status-dot" class="dot off"></span>
+            <span id="status-text">免装酒馆 · 端到端加密接入房主</span>
+          </div>
+        </div>
+      </div>
+      <div class="top-r">
+        <button id="btn-theme-cycle" type="button" class="icon-btn" title="切换 ☾ 黑夜 / ☀ 奶白 / 🎨 油画片场">☀</button>
+        <button id="btn-leave" type="button" class="btn danger sm hidden">离开</button>
+      </div>
+    </header>
+
+    <div id="toast-box" class="toast-box" role="status" aria-live="polite"></div>
+
+    <!-- 未入房：简洁登录/粘贴邀请码大厅 -->
+    <main id="screen-join" class="join-wrap">
+      <div class="card join-card">
+        <div class="env-head">
+          <span class="seal">密</span>
+          <div>
+            <div class="serif title-lg">凭加密邀请码接入片场</div>
+            <div class="sub small">口令仅留在你手机浏览器内存中，服务器绝不可见明文。</div>
+          </div>
+        </div>
+
+        <label class="lbl" for="join-code">邀请码（或粘贴伴侣页 #coop= 链接）</label>
+        <input id="join-code" class="input mono" type="text" placeholder="roomId.passphrase" autocomplete="off" />
+
+        <div class="grid2">
+          <div>
+            <label class="lbl" for="join-role">你的扮演角色名</label>
+            <input id="join-role" class="input" type="text" placeholder="例如：大副 / 旅人" maxlength="32" />
+          </div>
+          <div>
+            <label class="lbl" for="join-relay">中转地址（默认当前站点）</label>
+            <input id="join-relay" class="input mono" type="text" placeholder="自动识别当前域名" />
+          </div>
+        </div>
+
+        <button id="btn-join" type="button" class="btn pri lg">
+          加密加入房主房间
+          <span class="why">PBKDF2 + AES-256-GCM 本地加解密 · 零明文落盘</span>
+        </button>
+
+        <div class="sep">挑选你的界面主题（仅影响本机）</div>
+        <div id="join-themes" class="themes"></div>
+      </div>
+    </main>
+
+    <!-- 已入房：Mini-Duo 双栏剧场（手机自动切换单列 + 快捷页签） -->
+    <main id="screen-room" class="room-grid hidden">
+      <section class="story-col" data-mobile-pane="story">
+        <div class="story-bar">
+          <span id="floor-stat" class="sub small">0 楼</span>
+          <div class="row-gap">
+            <button id="btn-toggle-html" type="button" class="tool-chip on">🧩 状态栏：开</button>
+            <button id="btn-resync" type="button" class="tool-chip">↻ 同步</button>
+            <button id="btn-export" type="button" class="tool-chip">📥 导出</button>
+          </div>
+        </div>
+
+        <div id="pending-banner" class="card warn-card hidden">
+          <b>⏳ 等待房主审批入房…</b>
+          <p class="sub small" style="margin:4px 0 0;">房主同意后将自动同步完整剧情与状态栏。</p>
+        </div>
+
+        <div id="story-scroll" class="story-scroll">
+          <div id="story-list" class="story-list"></div>
+          <div id="stream-box" class="paper opening hidden">
+            <div class="who">
+              <strong id="stream-name">AI</strong>
+              <span class="badge">300ms 实时同步中…</span>
+            </div>
+            <div class="live-body"><span id="stream-text"></span><span class="caret"></span></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <div class="tool-bar">
+          <button type="button" class="tool-chip on" data-side-tab="play">🎬 场控</button>
+          <button type="button" class="tool-chip" data-side-tab="chat" id="tab-chat-btn">💬 私聊</button>
+          <button type="button" class="tool-chip" data-side-tab="whisper" id="tab-whisper-btn">✉️ 递纸条</button>
+          <button type="button" class="tool-chip" data-side-tab="theme">🎨 换肤</button>
+        </div>
+
+        <div class="side-panels">
+          <!-- 场控与成员 -->
+          <div id="panel-play" class="side-panel">
+            <div class="card" style="gap:8px;">
+              <div class="row-between small sub">
+                <span id="room-mode-label">联机模式：轮流</span>
+                <button id="btn-poke" type="button" class="link-btn">👋 催一下房主</button>
+              </div>
+              <div id="members-list" class="chips"></div>
+            </div>
+            <div id="batch-card" class="batch-card hidden"></div>
+          </div>
+
+          <!-- 双方加密私聊 -->
+          <div id="panel-chat" class="side-panel hidden">
+            <div class="card" style="gap:8px;">
+              <div class="row-between small">
+                <b>💬 双方加密私聊</b>
+                <span class="sub">不进剧情 · 不给 AI</span>
+              </div>
+              <div id="pm-list" class="pm-list"></div>
+              <div class="row-gap">
+                <input id="pm-input" class="input" type="text" placeholder="场外私聊…" maxlength="1500" />
+                <button id="pm-send" type="button" class="btn pri">发</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 给房主 AI 递隐藏小纸条 -->
+          <div id="panel-whisper" class="side-panel hidden">
+            <div class="card" style="gap:8px;">
+              <b>✉️ 给房主 AI 递隐藏小纸条</b>
+              <p class="sub small" style="margin:0;">加密发往房主，下一轮 AI 回复时静默注入 Prompt，不出现在聊天正文中。</p>
+              <textarea id="wh-input" class="input" rows="3" maxlength="600" placeholder="写下想悄悄塞给 AI 的导演提示…"></textarea>
+              <div class="row-between">
+                <label class="small sub" style="display:inline-flex;align-items:center;gap:5px;">
+                  <input id="wh-sticky" type="checkbox" /> 持续生效
+                </label>
+                <button id="wh-send" type="button" class="btn pri sm">加密递纸条</button>
+              </div>
+              <div id="wh-summary" class="small sub"></div>
+            </div>
+          </div>
+
+          <!-- 换肤 -->
+          <div id="panel-theme" class="side-panel hidden">
+            <div class="card" style="gap:8px;">
+              <b>🎨 界面主题（仅影响本机）</b>
+              <div id="room-themes" class="themes"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部台词发送区 -->
+        <div class="foot-box">
+          <div id="foot-status" class="row-between small sub"></div>
+          <textarea id="story-input" class="textarea" rows="3" placeholder="写下你的行动或台词…（Enter 发送，Shift+Enter 换行）"></textarea>
+          <button id="btn-send-story" type="button" class="btn pri lg">发送</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="./companion.js"></script>
+</body>
+</html>

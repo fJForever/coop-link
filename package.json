@@ -1,0 +1,20 @@
+{
+  "name": "coop-link",
+  "version": "0.3.0",
+  "author": "fJForever",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "repository": "https://github.com/fJForever/coop-link",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run-live-e2e.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.171.0"
+  }
+}

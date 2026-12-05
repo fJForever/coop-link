@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="link-night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COOP LINK · 全景交互预览（悬浮球双形态 / PC 游玩剧场 / 手机端游玩剧场）</title>
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════
+       COOP LINK 七套主题体系（默认：LINK 奶白 · ☾ 黑夜模式）
+       ═══════════════════════════════════════════════════════════════════ */
+    :root, :root[data-theme="link-night"] {
+      color-scheme: dark;
+      --bg: #120a13;
+      --bg-image:
+        radial-gradient(120% 70% at 12% -8%, rgba(150,62,156,.24), transparent 62%),
+        radial-gradient(110% 60% at 92% 6%, rgba(214,189,150,.08), transparent 58%),
+        linear-gradient(180deg, #1b0e1d 0%, #120a13 55%, #09050a 100%);
+      --surface: rgba(238,222,242,.065);
+      --surface-solid: #1e1320;
+      --surface2: rgba(238,222,242,.10);
+      --ink: #f4ece3;
+      --sub: #b9a5ad;
+      --faint: #958290;
+      --line: rgba(232,214,236,.14);
+      --line-strong: rgba(192,108,194,.45);
+      --input: rgba(14,7,16,.88);
+      --accent: #c06cc2;
+      --accent-btn: linear-gradient(135deg, #c06cc2, #8f3993);
+      --accent-ink: #fff7fc;
+      --accent-soft: rgba(192,108,194,.18);
+      --accent-glow: rgba(192,108,194,.45);
+      --accent2: #d6bd96;
+      --ok: #5fd08e;
+      --danger: #e0566f;
+      --paper: #f6efe6;
+      --paper-ink: #2a1820;
+      --paper-sub: #8a5a6c;
+      --seal-bg: linear-gradient(135deg, #c06cc2, #76207a);
+      --seal-ink: #fff3fa;
+      --card-shadow: 0 4px 16px rgba(0,0,0,.28);
+      --shadow: 0 18px 46px rgba(0,0,0,.62);
+      --clap-arm: repeating-linear-gradient(-55deg, #3a1240 0 5px, #e2b6df 5px 10px);
+      --clap-arm-bd: #76207a;
+      --clap-bd: linear-gradient(135deg, #9b469f, #5e1868);
+      --clap-bd-line: #d6bd96;
+      --clap-ink: #f4ece3;
+    }
+
+    :root[data-theme="link-milk"] {
+      color-scheme: light;
+      --bg: #fff6fa;
+      --bg-image:
+        radial-gradient(120% 62% at 50% 8%, rgba(255,131,188,.24) 0%, rgba(255,198,224,.13) 44%, transparent 72%),
+        linear-gradient(180deg, #ffedf5 0%, #fff9fc 48%, #ffedf5 100%);
+      --surface: rgba(255,255,255,.93);
+      --surface-solid: #ffffff;
+      --surface2: rgba(255,244,250,.96);
+      --ink: #341526;
+      --sub: #7c4a64;
+      --faint: #9e6b86;
+      --line: rgba(229,72,143,.20);
+      --line-strong: rgba(229,72,143,.42);
+      --input: #ffffff;
+      --accent: #e5488f;
+      --accent-btn: linear-gradient(135deg, #ff83bc, #e5488f);
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(255,131,188,.17);
+      --accent-glow: rgba(229,72,143,.30);
+      --accent2: #ff83bc;
+      --ok: #147a4f;
+      --danger: #bf2640;
+      --paper: #ffffff;
+      --paper-ink: #341526;
+      --paper-sub: #7c4a64;
+      --seal-bg: linear-gradient(135deg, #ff83bc, #e5488f);
+      --seal-ink: #ffffff;
+      --card-shadow: 0 4px 14px rgba(229,72,143,.10);
+      --shadow: 0 14px 36px rgba(229,72,143,.20);
+      --clap-arm: repeating-linear-gradient(-55deg, #e5488f 0 5px, #fff7fb 5px 10px);
+      --clap-arm-bd: #d4327c;
+      --clap-bd: linear-gradient(135deg, #ff83bc, #e5488f);
+      --clap-bd-line: #d4327c;
+      --clap-ink: #ffffff;
+    }
+
+    :root[data-theme="impasto"] {
+      color-scheme: light;
+      --bg: #fbe2d0;
+      --bg-image:
+        radial-gradient(920px 540px at 14% 0%, rgba(255,248,238,.78), transparent 62%),
+        radial-gradient(780px 520px at 92% 8%, rgba(246,184,148,.58), transparent 60%),
+        repeating-linear-gradient(125deg, rgba(255,255,255,.14) 0 10px, rgba(242,182,144,.08) 10px 22px);
+      --surface: linear-gradient(180deg, #fffcf7 0%, #fff5e9 100%);
+      --surface-solid: #fff9f1;
+      --surface2: #f9e9d8;
+      --ink: #2b1f1a;
+      --sub: #5e4436;
+      --faint: #846553;
+      --line: #e1be9e;
+      --line-strong: #d5ab86;
+      --input: #fffefb;
+      --accent: #c95424;
+      --accent-btn: linear-gradient(180deg, #dc6932 0%, #be491d 100%);
+      --accent-ink: #fffaf2;
+      --accent-soft: #fce8d6;
+      --accent-glow: rgba(201,84,36,.32);
+      --accent2: #6d9ec0;
+      --ok: #4a6f3b;
+      --danger: #ad3a2b;
+      --paper: linear-gradient(180deg, #fffefb 0%, #fff6ea 100%);
+      --paper-ink: #2b1f1a;
+      --paper-sub: #7c5b48;
+      --seal-bg: linear-gradient(145deg, #dc6932, #b23f18);
+      --seal-ink: #fffaf2;
+      --card-shadow: 0 3px 0 rgba(195,123,53,.18), 0 12px 24px -12px rgba(118,65,30,.22), inset 0 1.5px 0 rgba(255,255,255,.92);
+      --shadow: 0 4px 0 rgba(195,123,53,.22), 0 20px 42px -12px rgba(118,65,30,.32), inset 0 2px 0 rgba(255,255,255,.88);
+      --clap-arm: repeating-linear-gradient(-55deg, #4a2f1d 0 5px, #fff4e4 5px 10px);
+      --clap-arm-bd: #4a2f1d;
+      --clap-bd: linear-gradient(145deg, #dc6932, #b8431b);
+      --clap-bd-line: #8d3012;
+      --clap-ink: #fffaf2;
+    }
+
+    :root[data-theme="rose"] {
+      color-scheme: dark;
+      --bg: #140d17; --bg-image: none; --surface: #1f1524; --surface-solid: #1f1524; --surface2: #2b1d31;
+      --ink: #f7ebf1; --sub: #cdb5c6; --faint: #a08aa0; --line: #3b2a41; --line-strong: rgba(255,107,158,.42); --input: #0f0912;
+      --accent: #ff6b9e; --accent-btn: #ff6b9e; --accent-ink: #2a0715; --accent-soft: rgba(255,107,158,.15); --accent-glow: rgba(255,107,158,.45); --accent2: #e9c47e;
+      --ok: #86d3a6; --danger: #ff6b5e; --paper: #f6efe6; --paper-ink: #2a1820; --paper-sub: #8a5a6c;
+      --seal-bg: #c2185b; --seal-ink: #ffe1ec; --card-shadow: none; --shadow: 0 14px 36px rgba(0,0,0,.52);
+      --clap-arm: repeating-linear-gradient(-55deg, #3a0a20 0 5px, #ffe1ec 5px 10px); --clap-arm-bd: #2a0716; --clap-bd: #f0508c; --clap-bd-line: #2a0716; --clap-ink: #fff;
+    }
+
+    :root[data-theme="amber"] {
+      color-scheme: dark;
+      --bg: #161412; --bg-image: none; --surface: #201d1a; --surface-solid: #201d1a; --surface2: #28241f;
+      --ink: #efe6d6; --sub: #bcae98; --faint: #8a7f6e; --line: #36312a; --line-strong: rgba(226,166,72,.42); --input: #121110;
+      --accent: #e2a648; --accent-btn: #e2a648; --accent-ink: #1d1405; --accent-soft: rgba(226,166,72,.14); --accent-glow: rgba(226,166,72,.45); --accent2: #e5483d;
+      --ok: #7fb069; --danger: #e5483d; --paper: #efe6d6; --paper-ink: #161412; --paper-sub: #625e57;
+      --seal-bg: #8a1f17; --seal-ink: #f6e2c0; --card-shadow: none; --shadow: 0 14px 36px rgba(0,0,0,.55);
+      --clap-arm: repeating-linear-gradient(-55deg, #151515 0 5px, #f1ece2 5px 10px); --clap-arm-bd: #0c0c0c; --clap-bd: #1b1916; --clap-bd-line: #0c0c0c; --clap-ink: #e2a648;
+    }
+
+    :root[data-theme="day"] {
+      color-scheme: light;
+      --bg: #f5f0e8; --bg-image: none; --surface: #ffffff; --surface-solid: #ffffff; --surface2: #f3eee6;
+      --ink: #221f1c; --sub: #59524a; --faint: #6f675d; --line: #e3dacd; --line-strong: rgba(200,23,79,.36); --input: #fbf8f3;
+      --accent: #c8174f; --accent-btn: #c8174f; --accent-ink: #ffffff; --accent-soft: rgba(200,23,79,.10); --accent-glow: rgba(200,23,79,.28); --accent2: #1d1b1a;
+      --ok: #2e7d32; --danger: #b3261e; --paper: #ffffff; --paper-ink: #221f1c; --paper-sub: #59524a;
+      --seal-bg: #c2185b; --seal-ink: #ffe1ec; --card-shadow: 0 3px 12px rgba(60,40,20,.06); --shadow: 0 10px 28px rgba(60,40,20,.16);
+      --clap-arm: repeating-linear-gradient(-55deg, #3a0a20 0 5px, #ffe1ec 5px 10px); --clap-arm-bd: #2a0716; --clap-bd: #f0508c; --clap-bd-line: #2a0716; --clap-ink: #fff;
+    }
+
+    :root[data-theme="of"] {
+      color-scheme: light;
+      --bg: #ffffff; --bg-image: none; --surface: #f4f6f8; --surface-solid: #f4f6f8; --surface2: #e8edf2;
+      --ink: #14171a; --sub: #4a535c; --faint: #5f6a75; --line: #dce2e8; --line-strong: rgba(0,119,181,.36); --input: #ffffff;
+      --accent: #0077b5; --accent-btn: #0077b5; --accent-ink: #ffffff; --accent-soft: rgba(0,175,240,.12); --accent-glow: rgba(0,175,240,.34); --accent2: #00aff0;
+      --ok: #1b7f45; --danger: #d1203f; --paper: #f4f6f8; --paper-ink: #14171a; --paper-sub: #4a535c;
+      --seal-bg: #0077b5; --seal-ink: #ffffff; --card-shadow: 0 3px 12px rgba(16,24,40,.05); --shadow: 0 10px 28px rgba(16,24,40,.14);
+      --clap-arm: repeating-linear-gradient(-55deg, #004e78 0 5px, #dff4ff 5px 10px); --clap-arm-bd: #003a59; --clap-bd: #0077b5; --clap-bd-line: #003a59; --clap-ink: #fff;
+    }
+
+    :root {
+      --sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+      --serif: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; padding: 14px 14px 48px;
+      background-color: var(--bg); background-image: var(--bg-image); background-attachment: fixed;
+      color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.55;
+    }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; }
+    .hidden { display: none !important; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+
+    /* 吸顶总控条 */
+    .preview-bar {
+      position: sticky; top: 10px; z-index: 60;
+      background: var(--surface-solid); border: 1.5px solid var(--line-strong); border-radius: 16px;
+      padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: var(--shadow);
+    }
+    .preview-bar-l { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .preview-bar-r { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .pv-title { font-family: var(--serif); font-weight: 900; font-size: 15.5px; }
+    .pv-sub { font-size: 11.5px; color: var(--sub); }
+
+    /* 展示区块标题 */
+    .sec { display: flex; flex-direction: column; gap: 11px; scroll-margin-top: 86px; }
+    .sec-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 0 4px;
+    }
+    .sec-title { display: flex; align-items: center; gap: 9px; font-family: var(--serif); font-weight: 900; font-size: 18px; }
+    .sec-num {
+      padding: 2px 9px; border-radius: 999px; font-family: var(--sans); font-size: 11.5px; font-weight: 800;
+      background: var(--accent-btn); color: var(--accent-ink); box-shadow: 0 2px 8px var(--accent-glow);
+    }
+    .sec-desc { font-size: 12px; color: var(--sub); }
+
+    /* 通用控件 */
+    .clap { width: 34px; height: 26px; flex: none; margin-top: 1px; display: block; }
+    .clap .arm { display: block; height: 7px; margin: 0 1px -1px; border-radius: 2px 2px 0 0; transform: rotate(-8deg); transform-origin: left bottom; background: var(--clap-arm); border: 1px solid var(--clap-arm-bd); }
+    .clap .bd { height: 19px; border-radius: 0 0 5px 5px; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 900; font-size: 9px; background: var(--clap-bd); border: 1px solid var(--clap-bd-line); color: var(--clap-ink); }
+    .clap.busy .arm { animation: clack 1.3s ease-in-out infinite; }
+    @keyframes clack { 0%, 56%, 100% { transform: rotate(-8deg); } 70% { transform: rotate(-28deg); } 84% { transform: rotate(0deg); } }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; flex: none; box-shadow: 0 0 6px var(--ok); }
+    .dot.wait { background: var(--accent); box-shadow: 0 0 6px var(--accent-glow); animation: pulse 1.4s ease-in-out infinite; }
+    .dot.off { background: var(--faint); box-shadow: none; }
+    @keyframes pulse { 50% { opacity: .3; } }
+
+    .seg {
+      display: inline-grid; grid-auto-flow: column; gap: 3px; padding: 3px;
+      border-radius: 11px; background: var(--surface2); border: 1.5px solid var(--line);
+    }
+    .seg button { padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; color: var(--sub); white-space: nowrap; }
+    .seg button.on { background: var(--accent-btn); color: var(--accent-ink); box-shadow: 0 2px 8px var(--accent-glow); }
+
+    .btn {
+      min-height: 33px; padding: 5px 11px; border-radius: 11px;
+      border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink);
+      font-size: 12px; font-weight: 700; transition: transform .1s, opacity .14s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn.pri { border: none; background: var(--accent-btn); color: var(--accent-ink); box-shadow: 0 3px 10px var(--accent-glow); }
+    .btn.soft { border-color: var(--accent); background: var(--accent-soft); }
+    .btn.danger { border-color: var(--danger); color: var(--danger); }
+    .btn.xs { min-height: 26px; padding: 3px 8px; border-radius: 8px; font-size: 11px; }
+    .btn.lg { width: 100%; min-height: 46px; padding: 8px 12px; border-radius: 13px; font-size: 13px; }
+    .btn .why { display: block; font-size: 11px; font-weight: 500; opacity: .88; margin-top: 2px; }
+    :root[data-theme="impasto"] .btn.pri { border: 1.5px solid #9b3714; box-shadow: 0 3px 0 #8d3012, inset 0 1.5px 0 rgba(255,236,214,.48); }
+
+    .icon-btn {
+      width: 29px; height: 29px; border-radius: 9px; border: 1.5px solid var(--line);
+      background: var(--surface); color: var(--sub); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex: none;
+    }
+    .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .tool-chip {
+      flex: none; white-space: nowrap; min-height: 30px; padding: 4px 10px; border-radius: 999px;
+      border: 1.5px solid var(--line); background: var(--surface); color: var(--sub); font-size: 11.5px; font-weight: 700;
+    }
+    .tool-chip.on { border-color: transparent; background: var(--accent-btn); color: var(--accent-ink); box-shadow: 0 2px 8px var(--accent-glow); }
+
+    .card {
+      padding: 11px 12px; border-radius: 15px; background: var(--surface);
+      border: 1.5px solid var(--line); box-shadow: var(--card-shadow);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .input, .textarea {
+      width: 100%; min-width: 0; padding: 8px 10px; border-radius: 11px;
+      border: 1.5px solid var(--line-strong); background: var(--input); color: var(--ink); font-size: 13px; outline: none;
+    }
+    .input:focus, .textarea:focus { border-color: var(--accent); }
+    .textarea { resize: vertical; min-height: 60px; }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .link-btn { color: var(--accent); font-size: 12px; font-weight: 700; padding: 0; }
+    .lead { margin: 0; font-size: 12px; color: var(--sub); line-height: 1.5; }
+
+    .toast-box { pointer-events: none; position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 95; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+    .toast { padding: 8px 16px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 700; box-shadow: var(--shadow); }
+    .shake { animation: shake .45s ease-in-out; }
+    @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-4px); } }
+
+    .stage-shell {
+      position: relative; border-radius: 22px; overflow: hidden;
+      border: 1.5px solid var(--line-strong); box-shadow: var(--shadow);
+      background-color: var(--bg); background-image: var(--bg-image);
+      display: flex; flex-direction: column;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       展示区 ①：悬浮球双形态对比（🫧 球状 vs 🎬 导演卡状）+ 简洁小手机
+       ═══════════════════════════════════════════════════════════════════ */
+    .orb-compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 760px) { .orb-compare-grid { grid-template-columns: 1fr; } }
+    .orb-spec-card {
+      padding: 14px 16px; border-radius: 18px; background: var(--surface);
+      border: 1.5px solid var(--line); box-shadow: var(--card-shadow);
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      cursor: pointer; transition: border-color .15s, background .15s;
+    }
+    .orb-spec-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .orb-spec-demo {
+      min-width: 148px; height: 76px; border-radius: 14px; background: var(--bg);
+      border: 1px dashed var(--line-strong); display: flex; align-items: center; justify-content: center; flex: none;
+    }
+
+    /* 真实悬浮球组件样式（与 extension/style.css 100% 对齐） */
+    .coop-orb {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--surface-solid); border: 1.5px solid var(--accent); color: var(--ink);
+      box-shadow: var(--shadow), 0 0 16px var(--accent-glow);
+      transition: transform .14s; user-select: none; touch-action: none;
+    }
+    .coop-orb:hover { transform: translateY(-2px); }
+    .coop-orb.dragging { transform: none !important; transition: none !important; cursor: grabbing !important; }
+    .coop-orb.ball { width: 54px; height: 54px; border-radius: 50%; padding: 0; }
+    .coop-orb .ball-wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .coop-orb .ball-seal {
+      width: 38px; height: 38px; border-radius: 50%; background: var(--accent-btn); color: var(--accent-ink);
+      font-family: var(--serif); font-weight: 900; font-size: 18px; display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,.35);
+    }
+    .coop-orb .ball-dot { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border: 2px solid var(--surface-solid); }
+    .coop-orb .ball-cnt {
+      position: absolute; bottom: -2px; right: -2px; min-width: 18px; height: 18px; padding: 0 4px;
+      border-radius: 999px; background: var(--accent-btn); color: var(--accent-ink);
+      border: 1.5px solid var(--surface-solid); font-size: 10px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .coop-orb.clapper { padding: 7px 12px 7px 9px; border-radius: 15px; gap: 8px; }
+    .coop-orb .cl-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+    .coop-orb .cl-title { font-family: var(--serif); font-weight: 900; font-size: 12px; letter-spacing: .03em; }
+    .coop-orb .cl-title i { font-style: normal; color: var(--accent2); }
+    .coop-orb .cl-sub { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--sub); margin-top: 2px; }
+
+    /* 酒馆原生背景 + 悬浮球实测画布 */
+    .st-sandbox-canvas { position: relative; min-height: 500px; display: flex; flex-direction: column; }
+    .st-mock-chat { flex: 1; padding: 16px 20px; display: flex; flex-direction: column; gap: 11px; }
+    .st-mock-bottom { padding: 10px 16px 14px; background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+    .qr-bar { display: flex; align-items: center; gap: 7px; overflow-x: auto; }
+    .qr-coop-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+      border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .coop-orb.canvas-orb-pos { position: absolute; right: 24px; bottom: 106px; z-index: 30; cursor: grab; }
+    .coop-orb.canvas-orb-pos:active { cursor: grabbing; }
+    .orb-guide {
+      position: absolute; right: 24px; bottom: 174px; z-index: 25;
+      padding: 6px 11px; border-radius: 11px; background: var(--surface-solid);
+      border: 1.5px dashed var(--accent); color: var(--ink); font-size: 11.5px; font-weight: 700;
+      box-shadow: var(--card-shadow); pointer-events: none;
+    }
+
+    /* 简洁启动器小手机 */
+    .mini-phone {
+      position: absolute; right: 20px; top: 16px; z-index: 35; width: 324px; max-width: calc(100% - 24px);
+      border-radius: 26px; background-color: var(--bg); background-image: var(--bg-image);
+      border: 1.5px solid var(--line-strong); box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
+    }
+    .drag-handle { cursor: grab; touch-action: none; user-select: none; }
+    .drag-handle:active { cursor: grabbing; }
+    .phone-top { padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+    .phone-screen { padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; max-height: 365px; overflow-y: auto; }
+    .phone-bottom { padding: 7px 11px 9px; background: var(--surface); border-top: 1px solid var(--line); }
+    .home-bar { width: 72px; height: 3.5px; border-radius: 999px; background: var(--line-strong); margin: 6px auto 0; }
+
+    .launch-hero { padding: 11px; border-radius: 15px; background: var(--surface); border: 1.5px solid var(--line-strong); box-shadow: var(--card-shadow); display: flex; flex-direction: column; gap: 8px; }
+    .launch-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tile {
+      padding: 9px; border-radius: 13px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+      text-align: left; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--card-shadow); transition: transform .12s, border-color .14s;
+    }
+    .tile:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+    .tile-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; }
+    .tile-sub { font-size: 10.5px; color: var(--sub); }
+    .tile-badge { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; background: var(--accent-btn); color: var(--accent-ink); }
+    .tick {
+      width: 100%; padding: 7px 10px; border-radius: 10px; border: 1.5px solid var(--line);
+      background: var(--surface); color: var(--ink); font-size: 11.5px; font-weight: 600;
+      display: flex; align-items: center; gap: 8px; text-align: left;
+    }
+    .tick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .tick-box { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex: none; }
+    .tick[aria-pressed="true"] .tick-box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .tick[aria-pressed="true"] .tick-box::after { content: "✓"; font-weight: 900; }
+
+    /* ☁️ 小手机内 Cloudflare 公网联机中心样式 */
+    .cf-card { padding: 10px; border-radius: 14px; background: var(--surface); border: 1.5px solid var(--accent); box-shadow: var(--card-shadow); display: flex; flex-direction: column; gap: 7px; }
+    .cf-pill { padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent); }
+    .diag-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .diag-pill { padding: 3px 4px; border-radius: 7px; text-align: center; font-size: 10px; font-weight: 800; border: 1px solid var(--ok); color: var(--ok); background: rgba(95,208,142,.12); white-space: nowrap; }
+    .diag-pill.err { border-color: var(--danger); color: var(--danger); background: rgba(224,86,111,.12); }
+    .cf-wiz { border-radius: 10px; border: 1px dashed var(--line-strong); background: var(--surface2); padding: 7px 8px; }
+    .cf-wiz summary { cursor: pointer; font-size: 11.5px; font-weight: 800; color: var(--accent); list-style: none; }
+    .cf-wiz summary::-webkit-details-marker { display: none; }
+    .cf-step { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 11px; }
+    .cf-step:first-of-type { border-top: none; padding-top: 2px; }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       展示区 ②：游玩界面 · PC 宽屏双栏剧场
+       ═══════════════════════════════════════════════════════════════════ */
+    .th-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 16px; background: var(--surface); border-bottom: 1.5px solid var(--line);
+    }
+    .th-body {
+      display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(330px, 410px);
+      gap: 14px; padding: 12px 16px; min-height: 600px;
+    }
+    @media (max-width: 920px) { .th-body { grid-template-columns: 1fr; } }
+
+    .th-story-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    .th-story-scroll { flex: 1; max-height: 550px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; padding-right: 4px; }
+
+    .paper {
+      padding: 14px 16px; border-radius: 15px; background: var(--paper); color: var(--paper-ink);
+      border: 1.5px solid var(--line); box-shadow: var(--card-shadow);
+    }
+    .paper.opening { border-left: 4px solid var(--accent); }
+    :root[data-theme="impasto"] .paper { font-family: var(--serif); font-size: 15px; line-height: 1.82; }
+    .user-floor { padding: 10px 13px; border-radius: 13px; background: var(--surface); border: 1.5px solid var(--line-strong); }
+    .who-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-family: var(--sans); font-size: 12px; }
+    .who-pill { padding: 2px 9px; border-radius: 999px; font-weight: 700; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); }
+    :root[data-theme="impasto"] .who-pill { background: #e5f0f8; border-color: #96bdd9; color: #355f7d; }
+    .msg-ops { display: inline-flex; align-items: center; gap: 4px; }
+    .mini-op { min-width: 24px; height: 24px; padding: 0 5px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface2); color: var(--sub); font-size: 11px; }
+    .mini-op:hover { border-color: var(--accent); color: var(--accent); }
+    .status-sandbox {
+      margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid var(--line); background: rgba(128,128,128,.08);
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-family: var(--sans); font-size: 11.5px;
+    }
+    .status-sandbox .k { opacity: .72; font-size: 10.5px; }
+    .status-sandbox .v { font-weight: 800; margin-top: 2px; }
+    .caret { display: inline-block; width: 2px; height: 1.05em; background: var(--accent); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(2, start) infinite; }
+    @keyframes blink { to { visibility: hidden; } }
+
+    .th-side-col { display: flex; flex-direction: column; gap: 9px; min-height: 0; }
+    .th-tools { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; }
+    .th-panel-wrap { flex: 1; max-height: 350px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; }
+
+    .poster-wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .poster-card { padding: 0; border: 1.5px solid var(--line); border-radius: 11px; overflow: hidden; background: var(--surface2); text-align: left; }
+    .poster-card.cur { border: 2px solid var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
+    .poster-art { height: 68px; display: grid; place-items: center; font-family: var(--serif); font-weight: 900; font-size: 20px; color: #fff; }
+    .poster-name { padding: 5px 6px; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .env-box { padding: 10px 11px; border-radius: 13px; border: 1.5px dashed var(--line-strong); background: var(--surface); display: flex; flex-direction: column; gap: 7px; }
+    .seal { width: 26px; height: 26px; border-radius: 50%; flex: none; background: var(--seal-bg); color: var(--seal-ink); font-family: var(--serif); font-weight: 900; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+    .batch-box, .approval-box { padding: 9px 10px; border-radius: 12px; border: 1.5px solid var(--accent); background: var(--accent-soft); display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; }
+    .batch-item { padding: 6px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+    .members { display: flex; flex-wrap: wrap; gap: 5px; }
+    .m-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--surface2); border: 1px solid var(--line); }
+    .m-chip.host { border-color: var(--accent); background: var(--accent-soft); }
+    .kick-x { width: 16px; height: 16px; border-radius: 50%; font-size: 11px; color: var(--sub); display: inline-flex; align-items: center; justify-content: center; }
+    .kick-x:hover { background: var(--danger); color: #fff; }
+
+    .pm-list { display: flex; flex-direction: column; gap: 6px; min-height: 110px; max-height: 180px; overflow-y: auto; padding: 7px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+    .bubble { max-width: 85%; padding: 6px 9px; border-radius: 11px; font-size: 11.5px; line-height: 1.45; }
+    .bubble .bwho { display: block; font-size: 10px; color: var(--sub); font-weight: 700; margin-bottom: 2px; }
+    .bubble.me { align-self: flex-end; background: var(--accent-soft); border: 1px solid var(--accent); border-bottom-right-radius: 4px; }
+    .bubble.them { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+    :root[data-theme="impasto"] .bubble.them { background: linear-gradient(180deg, #f3f8fc, #e5f0f8); border-color: #96bdd9; }
+
+    .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .theme-btn { min-height: 34px; padding: 4px 8px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; }
+    .theme-btn.wide { grid-column: 1 / -1; }
+    .theme-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .sw { display: inline-flex; border-radius: 4px; overflow: hidden; border: 1px solid rgba(128,128,128,.35); }
+    .sw i { width: 7px; height: 16px; display: block; }
+    .paper-qr { padding: 8px; border-radius: 10px; background: var(--paper); color: var(--paper-ink); display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--line); }
+    .paper-qr svg { width: 96px; height: 96px; color: var(--paper-ink); }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       展示区 ③：手机端竖屏真机框预览（390×780 实机双览）
+       ═══════════════════════════════════════════════════════════════════ */
+    .mobile-showcase-grid {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; padding: 14px 6px;
+    }
+    .phone-column { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .phone-caption { font-size: 12.5px; font-weight: 800; color: var(--sub); display: flex; align-items: center; gap: 8px; }
+
+    .phone-bezel {
+      width: 390px; max-width: calc(100vw - 32px); height: 760px;
+      border-radius: 42px; padding: 10px;
+      background: linear-gradient(145deg, #2a242c, #110d13);
+      border: 2px solid var(--line-strong);
+      box-shadow: 0 24px 56px rgba(0,0,0,.55), inset 0 1px 1px rgba(255,255,255,.18);
+      display: flex; flex-direction: column;
+    }
+    .phone-viewport {
+      position: relative; flex: 1; border-radius: 32px; overflow: hidden;
+      background-color: var(--bg); background-image: var(--bg-image);
+      display: flex; flex-direction: column;
+    }
+    .phone-status-bar {
+      flex: none; height: 28px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 700; color: var(--sub); background: var(--surface);
+    }
+    .phone-notch { width: 84px; height: 18px; border-radius: 999px; background: #09060b; }
+
+    /* 手机端剧场内部布局（完全对齐 extension/style.css @media max-width:899px） */
+    .m-th-top {
+      flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 11px; background: var(--surface); border-bottom: 1px solid var(--line);
+    }
+    .m-th-story {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 9px 10px 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .m-th-dock {
+      flex: none; padding: 7px 9px 10px; background: var(--surface-solid);
+      border-top: 1.5px solid var(--line-strong); display: flex; flex-direction: column; gap: 7px;
+      box-shadow: 0 -8px 24px rgba(0,0,0,.22);
+    }
+    .m-sheet {
+      max-height: 255px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+      padding: 4px 2px 6px; border-top: 1px dashed var(--line);
+    }
+    .m-sheet-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--sub); padding: 2px 4px; }
+    .m-composer { display: flex; gap: 6px; align-items: flex-end; }
+    .m-composer textarea { flex: 1; min-height: 40px; max-height: 82px; padding: 8px 10px; font-size: 13px; border-radius: 12px; }
+
+    /* 手机端启动态（原酒馆 + 悬浮球 + 底部抽屉小手机） */
+    .m-st-chat { flex: 1; overflow-y: auto; padding: 11px 11px; display: flex; flex-direction: column; gap: 9px; }
+    .m-st-foot { flex: none; padding: 8px 10px 10px; background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+    .coop-orb.m-orb-pos { position: absolute; right: 14px; bottom: 96px; z-index: 25; cursor: grab; }
+    .coop-orb.m-orb-pos:active { cursor: grabbing; }
+    .m-mini-phone {
+      position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 35;
+      border-radius: 24px; background-color: var(--bg); background-image: var(--bg-image);
+      border: 1.5px solid var(--line-strong); box-shadow: var(--shadow); overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .m-mini-phone .phone-screen { max-height: 410px; }
+  </style>
+</head>
+<body>
+  <div id="toast-box" class="toast-box"></div>
+
+  <div class="wrap">
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- 吸顶总控条：分区筛选 / 7 套主题 / 身份 / 打板演示 -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <div class="preview-bar">
+      <div class="preview-bar-l">
+        <div id="pv-clap" class="clap"><div class="arm"></div><div class="bd">LINK</div></div>
+        <div>
+          <div class="pv-title">COOP LINK · 全景交互预览</div>
+          <div class="pv-sub">同一预览页分别展示：悬浮球双形态（球状 / 导演卡）· PC 游玩界面 · 手机端游玩界面</div>
+        </div>
+      </div>
+
+      <div class="preview-bar-r">
+        <div class="seg" role="group" aria-label="视图筛选">
+          <button data-sec-filter="all" type="button" class="on">📑 全部展示</button>
+          <button data-sec-filter="sec-orb" type="button">① 悬浮球</button>
+          <button data-sec-filter="sec-pc" type="button">② PC 游玩</button>
+          <button data-sec-filter="sec-mobile" type="button">③ 手机游玩</button>
+        </div>
+        <div class="seg" role="group" aria-label="常用主题">
+          <button data-quick-th="link-night" type="button" class="on">☾ 黑夜</button>
+          <button data-quick-th="link-milk" type="button">☀ 奶白</button>
+          <button data-quick-th="impasto" type="button">🎨 油画</button>
+        </div>
+        <div class="seg" role="group" aria-label="身份预设">
+          <button data-role-preset="host" type="button" class="on">房主</button>
+          <button data-role-preset="guest" type="button">搭档</button>
+          <button data-role-preset="idle" type="button">单人</button>
+        </div>
+        <button id="btn-toggle-busy" type="button" class="btn soft xs">⚡ 演示 AI 写剧打板</button>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- 展示区 ①：悬浮球双形态（球状 vs 导演卡）+ 小手机启动器 -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <section id="sec-orb" class="sec">
+      <div class="sec-head">
+        <div class="sec-title"><span class="sec-num">① 悬浮球双形态</span> 球状悬浮球 vs 导演卡（场记板）</div>
+        <div class="sec-desc">点击下方任意形态卡片即可切换画布样式；点击画布右下角悬浮球展开简洁 COOP LINK 小手机（支持拖拽）</div>
+      </div>
+
+      <!-- 双形态 1:1 对比卡片 -->
+      <div class="orb-compare-grid">
+        <div id="spec-ball" class="orb-spec-card active">
+          <div>
+            <div style="font-weight:900;font-size:14.5px;">🫧 形态 A：球状悬浮球（默认）</div>
+            <p class="lead" style="margin-top:4px;">54×54 精巧圆形徽章，正中「联」印章 + 右上角实时呼吸状态灯 + 联机人数微角标。极小占地，绝不遮挡酒馆聊天正文。</p>
+          </div>
+          <div class="orb-spec-demo">
+            <div class="coop-orb ball">
+              <span class="ball-wrap">
+                <span class="ball-seal">联</span>
+                <span class="dot ball-dot" data-sync="dot"></span>
+                <span class="ball-cnt" data-sync="cnt">2</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div id="spec-clapper" class="orb-spec-card">
+          <div>
+            <div style="font-weight:900;font-size:14.5px;">🎬 形态 B：导演卡（场记板悬浮卡）</div>
+            <p class="lead" style="margin-top:4px;">Mini-Duo 招牌微型打板卡：AI 生成回复时顶部斜纹打板臂自动咔哒打板，一眼直看当前身份与联机人数。</p>
+          </div>
+          <div class="orb-spec-demo">
+            <div class="coop-orb clapper">
+              <span class="clap" data-sync="clap"><span class="arm"></span><span class="bd">LINK</span></span>
+              <span class="cl-meta">
+                <span class="cl-title">COOP<i>·</i>LINK</span>
+                <span class="cl-sub"><span class="dot" data-sync="dot"></span><span data-sync="orb-txt">房主 · 2人</span></span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 酒馆原生背景 + 可拖拽双形态悬浮球 + 简洁小手机实测画布 -->
+      <div class="stage-shell">
+        <div id="orb-canvas" class="st-sandbox-canvas">
+          <div class="st-mock-chat">
+            <div class="paper opening" style="max-width:620px;">
+              <div class="who-row">
+                <span class="who-pill">SillyTavern · 插件导入后原酒馆界面</span>
+                <span style="font-size:11px;color:var(--paper-sub);">启动默认仅浮现悬浮球</span>
+              </div>
+              <p style="margin:0;">插件导入酒馆后，界面保持清爽干净，只在右下角浮现你选中的 <b>球状悬浮球</b> 或 <b>导演卡</b>（可在小手机「设置」里随时互切，支持自由拖拽）。点击悬浮球弹出简洁小手机，再点 <b>「🎬 进入 COOP LINK 游玩界面」</b> 即可进入完整游玩剧场！</p>
+            </div>
+            <div class="user-floor" style="max-width:620px;">
+              <div class="who-row"><span style="color:var(--accent);font-weight:800;">#2 · 玩家</span></div>
+              <p style="margin:0;">【船长】我先去锁死正门。<br />【大副】我绕去窗台盯着外面动静！</p>
+            </div>
+          </div>
+
+          <div class="st-mock-bottom">
+            <div class="qr-bar">
+              <span style="font-size:12px;color:var(--sub);font-weight:700;">酒馆 QR 栏：</span>
+              <button id="mock-qr-toggle" type="button" class="qr-coop-btn">
+                <span class="dot" data-sync="dot"></span>
+                <span id="mock-qr-label">COOP · 房主(2)</span>
+                <span class="mono" style="font-size:11px;color:var(--sub);font-weight:400;">/coop</span>
+              </button>
+              <button type="button" class="tool-chip" id="mock-qr-theater">🎬 /coop theater</button>
+              <button type="button" class="tool-chip" id="canvas-swap-orb">🔄 切换球状 / 导演卡</button>
+            </div>
+            <div class="row">
+              <input class="input" type="text" placeholder="酒馆原生底部输入框（搭档模式下自动拦截转发给房主）…" />
+              <button type="button" class="btn pri">发送</button>
+            </div>
+          </div>
+
+          <div id="orb-guide" class="orb-guide">👇 点这个悬浮球打开 COOP LINK 小手机（可拖拽）</div>
+
+          <!-- 悬浮球实机按钮（动态切 ball / clapper） -->
+          <button id="canvas-orb" type="button" class="coop-orb ball canvas-orb-pos drag-handle" title="点击打开 COOP LINK 小手机"></button>
+
+          <!-- 简洁小手机启动器 -->
+          <div id="mini-phone" class="mini-phone hidden">
+            <div id="phone-drag-handle" class="phone-top drag-handle">
+              <div class="clap" data-sync="clap"><div class="arm"></div><div class="bd">LINK</div></div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-family:var(--serif);font-weight:900;font-size:15px;">COOP<i style="font-style:normal;color:var(--accent2)">·</i>LINK</div>
+                <div class="row" style="font-size:11px;color:var(--sub);gap:5px;">
+                  <span class="dot" data-sync="dot"></span>
+                  <span id="ph-sub">房主 · 2人在线</span>
+                </div>
+              </div>
+              <div class="row" style="gap:4px;">
+                <button id="ph-dn" type="button" class="icon-btn" title="快切 ☾ 黑夜 / ☀ 奶白">☀</button>
+                <button id="ph-min" type="button" class="icon-btn" title="收起为悬浮球">−</button>
+                <button id="ph-close" type="button" class="icon-btn" title="隐藏">×</button>
+              </div>
+            </div>
+            <div id="phone-screen" class="phone-screen"></div>
+            <div class="phone-bottom">
+              <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+                <button id="ph-tab-home" type="button" class="on">主页</button>
+                <button id="ph-tab-set" type="button">设置</button>
+              </div>
+              <div class="home-bar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- 展示区 ②：游玩界面 · PC 宽屏双栏剧场 -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <section id="sec-pc" class="sec">
+      <div class="sec-head">
+        <div class="sec-title"><span class="sec-num">② PC 端游玩界面</span> 宽屏双栏剧场（Mini-Duo 架构）</div>
+        <div class="sec-desc">左栏完整剧情纸张流（沙盒状态栏 / 切刷 / 编辑 / 删除 / 流式吐字 / 导出），右栏 6 大场控面板与合交发言区</div>
+      </div>
+
+      <div id="pc-stage" class="stage-shell">
+        <header class="th-top">
+          <div class="row" style="gap:10px;min-width:0;">
+            <div class="clap" data-sync="clap"><div class="arm"></div><div class="bd">LINK</div></div>
+            <div style="min-width:0;">
+              <div id="th-title" style="font-family:var(--serif);font-weight:900;font-size:17px;">COOP LINK · 剧场</div>
+              <div class="row" style="font-size:12px;color:var(--sub);gap:6px;">
+                <span class="dot" data-sync="dot"></span>
+                <span id="th-subtitle">共 2 楼 · 房主权威 · 双人合交</span>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <button id="th-dn-btn" type="button" class="icon-btn" title="快切 ☾ 黑夜 / ☀ 奶白">☀</button>
+            <button id="th-to-phone" type="button" class="btn soft xs">📱 返回小手机</button>
+          </div>
+        </header>
+
+        <div class="th-body">
+          <section class="th-story-col">
+            <div class="row-between">
+              <span id="th-floor-stat" style="font-size:12px;font-weight:700;color:var(--sub);">共 2 楼</span>
+              <div class="row">
+                <button id="th-toggle-html" type="button" class="tool-chip on">🧩 状态栏：开</button>
+                <button id="th-sim-stream" type="button" class="tool-chip">⚡ 流式写剧</button>
+                <button id="th-export-md" type="button" class="tool-chip">📥 导出剧本</button>
+              </div>
+            </div>
+            <div id="th-story-scroll" class="th-story-scroll">
+              <div id="th-story-list" style="display:flex;flex-direction:column;gap:11px;"></div>
+              <div id="th-stream-box" class="paper opening hidden">
+                <div class="who-row">
+                  <span class="who-pill" data-sync="stream-name">COOP LINK</span>
+                  <span style="font-size:11px;color:var(--accent);font-weight:700;">300ms 节流实时同步中…</span>
+                </div>
+                <div style="white-space:pre-wrap;"><span data-sync="stream-text"></span><span class="caret"></span></div>
+              </div>
+            </div>
+          </section>
+
+          <aside class="th-side-col">
+            <div class="th-tools">
+              <button type="button" class="tool-chip on" data-side-panel="overview">🃏 卡面</button>
+              <button type="button" class="tool-chip" data-side-panel="cards">🎭 换卡</button>
+              <button type="button" class="tool-chip" data-side-panel="room">🔐 联机</button>
+              <button type="button" class="tool-chip" data-side-panel="chat" id="th-tab-chat">💬 私聊</button>
+              <button type="button" class="tool-chip" data-side-panel="whisper" id="th-tab-whisper">✉️ 递纸条</button>
+              <button type="button" class="tool-chip" data-side-panel="settings">🎨 换肤</button>
+            </div>
+            <div id="th-right-panel" class="th-panel-wrap"></div>
+            <div class="card" style="gap:7px;">
+              <div id="th-foot-status" class="row-between" style="font-size:11.5px;color:var(--sub);"></div>
+              <div id="th-foot-batch" class="batch-box hidden" style="padding:7px 9px;"></div>
+              <textarea id="th-input" class="textarea" rows="2" placeholder="写下你的台词或行动…（Enter 发送，PC 与手机实机同步更新）"></textarea>
+              <div class="row">
+                <button id="th-regen-btn" type="button" class="btn soft">↻ 换一段</button>
+                <button id="th-send-btn" type="button" class="btn pri" style="flex:1;">合交并触发 AI</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <!-- 展示区 ③：游玩界面 · 手机竖屏实机框预览（390px 真机） -->
+    <!-- ═══════════════════════════════════════════════════════ -->
+    <section id="sec-mobile" class="sec">
+      <div class="sec-head">
+        <div class="sec-title"><span class="sec-num">③ 手机端游玩界面</span> 390px 竖屏实机适配（沉浸阅读 + 底部可收起抽屉 + 手机悬浮球启动）</div>
+        <div class="sec-desc">左机演示手机全屏游玩剧场（点底部工具胶囊弹抽屉，再点收起看剧），右机演示手机端酒馆悬浮球 → 全宽简洁小手机启动体验</div>
+      </div>
+
+      <div class="mobile-showcase-grid">
+        <!-- 手机实机 A：手机端 COOP LINK 游玩剧场 -->
+        <div class="phone-column">
+          <div class="phone-caption">📱 实机 A · 手机端 COOP LINK 游玩剧场（底部抽屉式）</div>
+          <div class="phone-bezel">
+            <div class="phone-viewport">
+              <div class="phone-status-bar">
+                <span>12:00</span>
+                <div class="phone-notch"></div>
+                <span>5G · 96%</span>
+              </div>
+
+              <header class="m-th-top">
+                <div class="row" style="gap:8px;min-width:0;">
+                  <div class="clap" data-sync="clap" style="width:28px;height:22px;"><div class="arm" style="height:5px;"></div><div class="bd" style="height:16px;font-size:8px;">LINK</div></div>
+                  <div style="min-width:0;">
+                    <div id="m-th-title" style="font-family:var(--serif);font-weight:900;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">COOP LINK</div>
+                    <div class="row" style="font-size:10.5px;color:var(--sub);gap:4px;">
+                      <span class="dot" data-sync="dot"></span>
+                      <span id="m-th-sub">房主 · 2人 · 合交</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="row" style="gap:4px;">
+                  <button id="m-th-html" type="button" class="icon-btn" title="开关沙盒状态栏">🧩</button>
+                  <button id="m-th-dn" type="button" class="icon-btn" title="切黑白">☀</button>
+                </div>
+              </header>
+
+              <!-- 手机沉浸剧情流 -->
+              <div id="m-story-scroll" class="m-th-story">
+                <div id="m-story-list" style="display:flex;flex-direction:column;gap:9px;"></div>
+                <div id="m-stream-box" class="paper opening hidden" style="padding:11px 12px;font-size:13px;">
+                  <div class="who-row">
+                    <span class="who-pill" data-sync="stream-name">COOP LINK</span>
+                    <span style="font-size:10px;color:var(--accent);font-weight:700;">实时流式…</span>
+                  </div>
+                  <div style="white-space:pre-wrap;"><span data-sync="stream-text"></span><span class="caret"></span></div>
+                </div>
+              </div>
+
+              <!-- 手机底部 Dock：工具胶囊条 + 可收起抽屉 + 紧凑输入框 -->
+              <div class="m-th-dock">
+                <div class="th-tools" id="m-tools">
+                  <button type="button" class="tool-chip" data-m-panel="overview">🃏 卡面</button>
+                  <button type="button" class="tool-chip" data-m-panel="cards">🎭 换卡</button>
+                  <button type="button" class="tool-chip" data-m-panel="room">🔐 联机</button>
+                  <button type="button" class="tool-chip" data-m-panel="chat" id="m-tab-chat">💬 私聊</button>
+                  <button type="button" class="tool-chip" data-m-panel="whisper" id="m-tab-whisper">✉️ 纸条</button>
+                  <button type="button" class="tool-chip" data-m-panel="settings">🎨 换肤</button>
+                </div>
+
+                <div id="m-sheet-wrap" class="hidden">
+                  <div class="m-sheet-head">
+                    <b id="m-sheet-title">场控抽屉</b>
+                    <button id="m-sheet-close" type="button" class="link-btn">收起看剧 ▼</button>
+                  </div>
+                  <div id="m-sheet-body" class="m-sheet"></div>
+                </div>
+
+                <div id="m-foot-batch" class="batch-box hidden" style="padding:5px 8px;font-size:11px;"></div>
+
+                <div class="m-composer">
+                  <button id="m-regen-btn" type="button" class="icon-btn" style="width:36px;height:38px;" title="换一段">↻</button>
+                  <textarea id="m-input" class="textarea" rows="1" placeholder="输入台词，点工具胶囊可拉起抽屉…"></textarea>
+                  <button id="m-send-btn" type="button" class="btn pri" style="height:38px;padding:0 13px;">发</button>
+                </div>
+                <div class="home-bar"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 手机实机 B：手机端原酒馆悬浮球 -> 小手机启动体验 -->
+        <div class="phone-column">
+          <div class="phone-caption">
+            <span>🫧 实机 B · 手机端悬浮球 &amp; 小手机启动态</span>
+            <button id="m-launcher-toggle-orb" type="button" class="btn soft xs">切球状/导演卡</button>
+          </div>
+          <div class="phone-bezel">
+            <div id="m-launcher-vp" class="phone-viewport">
+              <div class="phone-status-bar">
+                <span>12:00</span>
+                <div class="phone-notch"></div>
+                <span>5G · 96%</span>
+              </div>
+
+              <div class="m-th-top">
+                <span style="font-weight:800;font-size:13px;">SillyTavern 手机端网页</span>
+                <span class="lead" style="font-size:11px;">点右下悬浮球打开小手机</span>
+              </div>
+
+              <div class="m-st-chat">
+                <div class="paper opening" style="padding:12px 13px;font-size:13px;">
+                  <div class="who-row"><span class="who-pill">COOP LINK</span><span style="font-size:10.5px;color:var(--paper-sub);">#1</span></div>
+                  <p style="margin:0;">手机浏览器打开酒馆时，悬浮球自动贴边留出安全区；点开后小手机自适应手机全宽，大拇指单手就能点「进入 COOP LINK 游玩界面」或调主题！</p>
+                </div>
+                <div class="user-floor" style="padding:10px 12px;font-size:13px;">
+                  <div class="who-row"><span style="color:var(--accent);font-weight:800;">#2 · 玩家</span></div>
+                  <p style="margin:0;">【大副】左满舵切入近轨！</p>
+                </div>
+              </div>
+
+              <div class="m-st-foot">
+                <div class="qr-bar">
+                  <button id="m-qr-btn" type="button" class="qr-coop-btn" style="padding:4px 10px;font-size:11px;">
+                    <span class="dot" data-sync="dot"></span>
+                    <span>COOP LINK</span>
+                  </button>
+                  <button type="button" class="tool-chip" style="min-height:26px;font-size:11px;">继续推进</button>
+                  <button type="button" class="tool-chip" style="min-height:26px;font-size:11px;">状态栏</button>
+                </div>
+                <div class="row">
+                  <input class="input" style="padding:7px 9px;font-size:12.5px;" placeholder="酒馆手机端原生输入框…" />
+                  <button type="button" class="btn pri xs" style="height:33px;">发</button>
+                </div>
+                <div class="home-bar"></div>
+              </div>
+
+              <!-- 手机端悬浮球 -->
+              <button id="m-orb-btn" type="button" class="coop-orb ball m-orb-pos" title="点击展开手机小手机"></button>
+
+              <!-- 手机端适配全宽小手机 -->
+              <div id="m-mini-phone" class="m-mini-phone hidden">
+                <div class="phone-top">
+                  <div class="clap" data-sync="clap"><div class="arm"></div><div class="bd">LINK</div></div>
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-family:var(--serif);font-weight:900;font-size:14.5px;">COOP<i style="font-style:normal;color:var(--accent2)">·</i>LINK</div>
+                    <div style="font-size:10.5px;color:var(--sub);">手机端全宽启动器</div>
+                  </div>
+                  <button id="m-ph-min" type="button" class="icon-btn">−</button>
+                </div>
+                <div id="m-phone-screen" class="phone-screen"></div>
+                <div class="phone-bottom">
+                  <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+                    <button id="m-ph-home" type="button" class="on">主页</button>
+                    <button id="m-ph-set" type="button">设置</button>
+                  </div>
+                  <div class="home-bar"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const THEMES = [
+      ["link-night", "LINK 奶白 · ☾ 黑夜（默认）", ["#120a13", "#c06cc2", "#d6bd96"], true],
+      ["link-milk", "LINK 奶白 · ☀ 日间", ["#fff6fa", "#ff83bc", "#e5488f"], false],
+      ["impasto", "油画片场 · Atelier", ["#fbe2d0", "#c95424", "#6d9ec0"], false],
+      ["rose", "夜场玫瑰", ["#140d17", "#ff6b9e", "#e9c47e"], false],
+      ["amber", "炭黑琥珀", ["#161412", "#e2a648", "#e5483d"], false],
+      ["day", "日站风", ["#f5f0e8", "#1d1b1a", "#c8174f"], false],
+      ["of", "OnlyFans 风", ["#ffffff", "#00aff0", "#0077b5"], false],
+    ];
+
+    const CARDS = [
+      { id: 0, name: "COOP LINK", color: "linear-gradient(135deg,#8f3993,#42154a)", desc: "双人实时加密联机剧场示例卡：支持 HTML 沙盒状态栏、合交发词、双人私聊与隐藏导演纸条。" },
+      { id: 1, name: "夜雨酒馆", color: "linear-gradient(135deg,#c95424,#6b2810)", desc: "厚涂暖调油画风剧场卡：雨夜炉火与双人支线推进。" },
+      { id: 2, name: "裂隙列车", color: "linear-gradient(135deg,#2c6e9b,#15344b)", desc: "悬疑推理双人车厢剧本，支持隐藏小纸条触发暗线事件。" },
+    ];
+
+    const PANEL_NAMES = {
+      overview: "🃏 角色卡面",
+      cards: "🎭 切换角色卡",
+      room: "🔐 联机房间",
+      chat: "💬 双人私聊",
+      whisper: "✉️ 递小纸条",
+      settings: "🎨 七套主题",
+    };
+
+    const state = {
+      secFilter: "all",
+      theme: "link-night",
+      role: "host",
+      mode: "batch",
+      orbStyle: "ball", // "ball" | "clapper"
+      pcPhoneView: "orb", // "orb" | "open" | "hidden"
+      pcPhoneTab: "home",
+      mobileLauncherOpen: false,
+      mobilePhoneTab: "home",
+      sidePanel: "overview",
+      mobilePanel: "room",
+      mobileDrawerOpen: false,
+      activeCardId: 0,
+      renderHtml: true,
+      busy: false,
+      editingIdx: -1,
+      requireApproval: false,
+      relayUrl: "ws://127.0.0.1:8787",
+      cloudRelayUrl: "wss://coop.example.top",
+      repoUrl: "https://github.com/fJForever/coop-link",
+      customDomain: "",
+      proxyPort: "",
+      cfWizardOpen: false,
+      diag: null,
+      healthMsg: "",
+      inviteCode: "k9X4mP2nQw7vR1sT.8hL3zB6cF0yD5jN9uE2a",
+      showMask: false,
+      showQr: false,
+      members: [
+        { peerId: "h_1", role: "host", name: "船长" },
+        { peerId: "g_1", role: "guest", name: "大副" },
+      ],
+      pendingGuests: [{ peerId: "g_new", name: "机械师" }],
+      batchQueue: [{ peerId: "g_1", name: "大副", text: "我先去检查甲板暗门，顺便把信号灯关掉！" }],
+      privateChat: [
+        { role: "guest", name: "大副", text: "手机上这个底部抽屉好顺手，不挡剧情！" },
+        { role: "host", name: "船长", text: "对！而且球状和导演卡悬浮球还能随时互切～" },
+      ],
+      whispers: [
+        { id: "w1", fromName: "大副", sticky: false, text: "让门口突然响起急促的敲门声，但先别揭晓是谁。" },
+      ],
+      chat: [
+        {
+          is_user: false,
+          name: "COOP LINK",
+          swipe_id: 0,
+          swipes: [
+            "灯光在雨夜的廊道里轻轻晃动，远处仪表盘亮起一抹微光。“两位，场景已经铺开——这一幕打算各自行动，还是联手推进？”",
+            "【候选 2】木门被夜风推开半寸，桌上的铜铃轻响一声。“欢迎回到片场，两位今晚打算从哪条线索切入？”",
+          ],
+          status: { 场景: "夜雨廊道 · 03", 同步: "E2EE 加密", 信任: "Lv.4 · 88" },
+        },
+        {
+          is_user: true,
+          name: "船长",
+          mes: "【船长】我先去锁死正门。\n【大副】我绕去窗台盯着外面动静！",
+        },
+      ],
+      streamTimer: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+    function toast(msg) {
+      const el = document.createElement("div");
+      el.className = "toast";
+      el.textContent = msg;
+      $("toast-box").appendChild(el);
+      setTimeout(() => el.remove(), 2200);
+    }
+
+    function applyTheme(id) {
+      state.theme = id;
+      document.documentElement.setAttribute("data-theme", id);
+      render();
+    }
+
+    function drawQrSvg(seed) {
+      let h = 2166136261;
+      for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+      const n = 21;
+      const g = Array.from({ length: n }, () => Array(n).fill(false));
+      const finder = (ox, oy) => {
+        for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
+          g[oy + r][ox + c] = r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4);
+        }
+      };
+      finder(0, 0); finder(14, 0); finder(0, 14);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if ((r < 8 && c < 8) || (r < 8 && c > 12) || (r > 12 && c < 8)) continue;
+        h = Math.imul(h ^ (r * 31 + c * 17), 16777619);
+        g[r][c] = (h & 3) === 0 || (h & 7) === 1;
+      }
+      let path = "";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (g[r][c]) path += `M${c},${r}h1v1h-1z`;
+      return `<svg viewBox="0 0 21 21" shape-rendering="crispEdges"><path d="${path}" fill="currentColor"/></svg>`;
+    }
+
+    function orbInnerHtml(style) {
+      const isActive = state.role !== "idle";
+      const count = state.members.length;
+      const dotCls = !isActive ? "off" : state.busy ? "wait" : "";
+      const txt = !isActive ? "单人就绪" : state.busy ? "写剧中…" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人`;
+      if (style === "clapper") {
+        return `
+          <span class="clap${state.busy ? " busy" : ""}" style="width:30px;height:23px;"><span class="arm" style="height:6px;"></span><span class="bd" style="height:17px;font-size:8px;">LINK</span></span>
+          <span class="cl-meta">
+            <span class="cl-title">COOP<i>·</i>LINK</span>
+            <span class="cl-sub"><span class="dot ${dotCls}"></span><span>${txt}</span></span>
+          </span>`;
+      }
+      return `
+        <span class="ball-wrap">
+          <span class="ball-seal">联</span>
+          <span class="dot ball-dot ${dotCls}"></span>
+          ${isActive ? `<span class="ball-cnt">${count}</span>` : ""}
+        </span>`;
+    }
+
+    function renderMiniPhoneScreen(container, tab, onLaunch) {
+      const isActive = state.role !== "idle";
+      const isHost = state.role === "host";
+      const count = state.members.length;
+      const isLocal = /^ws:\/\/(127\.0\.0\.1|localhost)/i.test(state.relayUrl);
+
+      if (tab === "home") {
+        const roomBadge = isHost ? (state.pendingGuests.length ? `审 ${state.pendingGuests.length}` : state.batchQueue.length ? `稿 ${state.batchQueue.length}` : "") : "";
+        container.innerHTML = `
+          <div class="launch-hero">
+            <div class="row-between" style="font-size:11.5px;">
+              <span class="row" style="gap:6px;"><span class="dot ${isActive ? (state.busy ? "wait" : "") : "off"}"></span><span>${isActive ? (isHost ? `房主在线 (${count}人)` : "搭档已加密同步") : "单人就绪 · 点击进入游玩界面"}</span></span>
+              <span class="mono" style="font-size:10.5px;color:var(--faint);">${isActive ? "rev #12" : ""}</span>
+            </div>
+            <button type="button" class="btn pri lg" data-go-play="overview">
+              🎬 进入 COOP LINK 游玩界面
+              <span class="why">完整游玩酒馆 · PC 双栏 / 手机自适应抽屉</span>
+            </button>
+          </div>
+          <div class="launch-tiles">
+            <button type="button" class="tile" data-go-play="cards"><div class="tile-top"><span>🎭 选角色卡</span></div><span class="tile-sub">海报墙切卡 / 新对话</span></button>
+            <button type="button" class="tile" data-go-play="room"><div class="tile-top"><span>🔐 联机房间</span>${roomBadge ? `<span class="tile-badge">${roomBadge}</span>` : ""}</div><span class="tile-sub">${isActive ? `${isHost ? "房主" : "搭档"} · ${state.mode === "batch" ? "合交" : "轮流"}` : "开房 / 入房"}</span></button>
+            <button type="button" class="tile" data-go-play="chat"><div class="tile-top"><span>💬 双人私聊</span>${state.privateChat.length ? `<span class="tile-badge">${state.privateChat.length}</span>` : ""}</div><span class="tile-sub">场外加密悄悄话</span></button>
+            <button type="button" class="tile" data-go-play="whisper"><div class="tile-top"><span>✉️ 递小纸条</span>${state.whispers.length ? `<span class="tile-badge">${state.whispers.length}</span>` : ""}</div><span class="tile-sub">隐藏 AI 导演指令</span></button>
+          </div>
+          ${isActive ? `
+            <div class="card" style="padding:8px 10px;gap:6px;">
+              <div class="row-between" style="font-size:11px;color:var(--sub);"><span>${isHost ? "房主权威" : "搭档同步"} · ${isLocal ? "本地" : "Cloudflare"} · ${count}人</span><button type="button" class="link-btn" data-mp-act="poke">👋 催一下</button></div>
+              <button type="button" class="btn pri xs" data-mp-act="copy-url">📱 复制手机伴侣页 / 一键直连链接</button>
+              <div class="grid2"><button type="button" class="btn soft xs" data-mp-act="copy">复制邀请码</button><button type="button" class="btn danger xs" data-mp-act="disc">散场断开</button></div>
+            </div>` : `
+            <div class="card" style="padding:8px 10px;gap:6px;">
+              <div class="row-between" style="font-size:11px;color:var(--sub);"><span>${isLocal ? "🏠 本地 8787" : "☁️ Cloudflare 公网"}</span><button type="button" class="link-btn" data-mp-act="go-cf">☁️ Cloudflare 配置 →</button></div>
+              <div class="row"><input class="input mono" style="padding:6px 8px;font-size:11.5px;" data-mp-join-in placeholder="贴邀请码或伴侣页链接直入…" /><button type="button" class="btn soft xs" data-mp-act="join">入房</button></div>
+              <button type="button" class="btn xs" data-mp-act="create">⚡ 一键创建加密房间（我是房主）</button>
+            </div>`}
+        `;
+        container.querySelectorAll("[data-go-play]").forEach((b) => b.addEventListener("click", () => onLaunch(b.dataset.goPlay)));
+        container.querySelector('[data-mp-act="go-cf"]')?.addEventListener("click", () => {
+          state.pcPhoneTab = "settings"; state.mobilePhoneTab = "settings"; render();
+        });
+        container.querySelector('[data-mp-act="create"]')?.addEventListener("click", () => { state.role = "host"; render(); toast("已在当前中转节点创建加密房间！"); });
+        container.querySelector('[data-mp-act="join"]')?.addEventListener("click", () => {
+          const val = container.querySelector("[data-mp-join-in]")?.value?.trim() || "";
+          if (val.includes("://")) {
+            try { const u = new URL(val.split("#")[0]); state.relayUrl = `wss://${u.host}`; state.cloudRelayUrl = state.relayUrl; } catch {}
+          }
+          state.role = "guest"; render(); toast("已自动识别链接并加入加密房间！");
+        });
+        container.querySelector('[data-mp-act="poke"]')?.addEventListener("click", triggerPoke);
+        container.querySelector('[data-mp-act="copy-url"]')?.addEventListener("click", () => {
+          const httpBase = state.relayUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+          toast(`已复制直连链接：${httpBase}/#coop=…`);
+        });
+        container.querySelector('[data-mp-act="copy"]')?.addEventListener("click", () => toast("完整邀请码已复制"));
+        container.querySelector('[data-mp-act="disc"]')?.addEventListener("click", () => { state.role = "idle"; render(); toast("已断开联机"); });
+      } else {
+        const httpPreview = state.relayUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+        container.innerHTML = `
+          <div class="cf-card">
+            <div class="row-between">
+              <b style="font-size:12px;">☁️ Cloudflare 公网联机中心</b>
+              <span class="cf-pill">${isLocal ? "🏠 本地模式" : "☁️ 公网 WSS"}</span>
+            </div>
+            <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+              <button type="button" class="${isLocal ? "on" : ""}" data-cf-preset="local">🏠 本地 8787</button>
+              <button type="button" class="${!isLocal ? "on" : ""}" data-cf-preset="cf">☁️ 我的 Cloudflare</button>
+            </div>
+            <div class="row">
+              <input class="input mono" style="padding:6px 8px;font-size:11.5px;" value="${esc(state.relayUrl)}" data-mp-relay placeholder="coop.你的域名.com 或 wss://..." />
+              <button type="button" class="btn pri xs" data-mp-ping>⚡ 体检</button>
+            </div>
+            <div class="mono" style="font-size:10px;color:var(--faint);word-break:break-all;">伴侣页：${esc(httpPreview)}</div>
+            ${state.diag ? `
+              <div class="diag-grid">
+                <span class="diag-pill">✓ HTTP ${state.diag.ms}ms</span>
+                <span class="diag-pill">✓ WSS ${state.diag.wsMs}ms</span>
+                <span class="diag-pill">✓ 伴侣页</span>
+                <span class="diag-pill">✓ E2EE</span>
+              </div>` : ""}
+            ${state.healthMsg ? `<div style="font-size:11px;color:var(--ok);">${esc(state.healthMsg)}</div>` : ""}
+            <div class="grid2">
+              <button type="button" class="btn soft xs" data-cf-act="open-comp">📱 开手机伴侣页</button>
+              <button type="button" class="btn xs" data-cf-act="copy-relay">📤 复制节点地址</button>
+            </div>
+            <details class="cf-wiz" ${state.cfWizardOpen ? "open" : ""}>
+              <summary>🚀 还没上线？网页一键部署到 Cloudflare（零 .bat）</summary>
+              <div class="cf-step">
+                <b>① 官方网页一键部署（免费 SQLite DO + 伴侣页）</b>
+                <span class="lead" style="font-size:10.5px;">扩展根目录已合一 manifest.json + wrangler.toml，填你的 Git 仓库链接（留空直接进控制台），点下面一键部署：</span>
+                <input class="input mono" style="padding:5px 7px;font-size:11px;" value="${esc(state.repoUrl)}" data-cf-repo placeholder="https://github.com/fJForever/coop-link" />
+                <button type="button" class="btn pri xs" data-cf-act="web-deploy">☁️ 前往 Cloudflare 官方网页一键部署</button>
+              </div>
+              <div class="cf-step">
+                <b>② 绑定个人自定义域名（防国内阻断，可选）</b>
+                <div class="row">
+                  <input class="input mono" style="padding:5px 7px;font-size:11px;" value="${esc(state.customDomain)}" data-cf-domain placeholder="coop.你的域名.com" />
+                  <button type="button" class="btn soft xs" data-cf-act="apply-domain">设为中转</button>
+                </div>
+              </div>
+              <div class="row-between" style="padding-top:6px;border-top:1px solid var(--line);">
+                <button type="button" class="link-btn" style="font-size:10.5px;" data-cf-act="open-dash">🌐 Cloudflare 控制台</button>
+                <button type="button" class="link-btn" style="font-size:10.5px;" data-cf-act="copy-cmd">📋 备用：复制本机命令</button>
+              </div>
+            </details>
+          </div>
+
+          <div class="card" style="gap:7px;">
+            <b style="font-size:12px;">🫧 悬浮球样式</b>
+            <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+              <button type="button" class="${state.orbStyle === "ball" ? "on" : ""}" data-pick-orb="ball">🫧 球状悬浮球</button>
+              <button type="button" class="${state.orbStyle === "clapper" ? "on" : ""}" data-pick-orb="clapper">🎬 导演卡</button>
+            </div>
+          </div>
+          <div class="card" style="gap:7px;">
+            <b style="font-size:12px;">🎨 主题切换（默认 LINK ☾ 黑夜）</b>
+            <div class="themes">${THEMES.map(([id, label, sw, wide]) => `
+              <button type="button" class="theme-btn ${wide ? "wide" : ""}" data-pick-th="${id}" aria-pressed="${id === state.theme}">
+                <span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span>${esc(label)}</span>
+              </button>`).join("")}
+            </div>
+          </div>
+          <div class="card" style="gap:6px;">
+            <button type="button" class="tick" data-mp-app aria-pressed="${state.requireApproval}"><span class="tick-box"></span><span>新成员入房需房主手动审批</span></button>
+            <button type="button" class="tick" data-mp-batch aria-pressed="${state.mode === "batch"}"><span class="tick-box"></span><span>开房默认使用「双人合交模式」</span></button>
+          </div>`;
+
+        const normPreviewUrl = (raw) => {
+          let s = String(raw || "").trim();
+          if (!s) return "ws://127.0.0.1:8787";
+          if (!/^[a-z]+:\/\//i.test(s)) s = /^127\.0\.0\.1|^localhost/i.test(s) ? `ws://${s}` : `wss://${s}`;
+          return s.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:").replace(/\/+$/, "");
+        };
+        const runPreviewDiag = (raw) => {
+          state.relayUrl = normPreviewUrl(raw);
+          if (!/^ws:\/\/(127\.0\.0\.1|localhost)/i.test(state.relayUrl)) state.cloudRelayUrl = state.relayUrl;
+          const ms = /^ws:\/\/127/.test(state.relayUrl) ? 14 : 42;
+          state.diag = { ms, wsMs: ms + 11 };
+          state.healthMsg = `全项通过 · HTTP ${ms}ms · WSS ${ms + 11}ms · st-coop-relay v0.3.0`;
+          render();
+        };
+
+        container.querySelector(".cf-wiz")?.addEventListener("toggle", (ev) => { state.cfWizardOpen = ev.target.open; });
+        container.querySelector('[data-cf-preset="local"]')?.addEventListener("click", () => runPreviewDiag("ws://127.0.0.1:8787"));
+        container.querySelector('[data-cf-preset="cf"]')?.addEventListener("click", () => runPreviewDiag(state.cloudRelayUrl || "wss://coop.example.top"));
+        container.querySelector("[data-mp-ping]")?.addEventListener("click", () => runPreviewDiag(container.querySelector("[data-mp-relay]")?.value));
+        container.querySelector('[data-cf-act="open-comp"]')?.addEventListener("click", () => toast(`将打开伴侣页：${httpPreview}`));
+        container.querySelector('[data-cf-act="copy-relay"]')?.addEventListener("click", () => toast(`已复制节点地址：${state.relayUrl}`));
+        container.querySelector('[data-cf-act="open-dash"]')?.addEventListener("click", () => window.open("https://dash.cloudflare.com/?to=/:account/workers-and-pages", "_blank", "noopener"));
+        container.querySelector('[data-cf-act="web-deploy"]')?.addEventListener("click", () => {
+          state.repoUrl = container.querySelector("[data-cf-repo]")?.value?.trim() || "";
+          const target = /^https?:\/\/(github\.com|gitlab\.com)\/[^/\s]+\/[^/\s]+/i.test(state.repoUrl)
+            ? `https://deploy.workers.cloudflare.com/?url=${encodeURIComponent(state.repoUrl.replace(/\.git$/i, ""))}`
+            : "https://dash.cloudflare.com/?to=/:account/workers-and-pages/create";
+          window.open(target, "_blank", "noopener");
+          toast("已打开 Cloudflare 官方网页部署入口！");
+        });
+        container.querySelector('[data-cf-act="copy-cmd"]')?.addEventListener("click", () => {
+          const cmd = `cd st-coop; npx.cmd wrangler login; npm.cmd run deploy`;
+          navigator.clipboard?.writeText?.(cmd).catch(() => {});
+          toast("备用本机部署命令已复制到剪贴板！");
+        });
+        container.querySelector('[data-cf-act="apply-domain"]')?.addEventListener("click", () => {
+          const dom = container.querySelector("[data-cf-domain]")?.value?.trim() || "";
+          if (!dom) { toast("请先填入自定义域名，例如 coop.yourdomain.com"); return; }
+          state.customDomain = dom;
+          runPreviewDiag(dom);
+          toast(`已切换至自定义域名并完成体检：${state.relayUrl}`);
+        });
+        container.querySelectorAll("[data-pick-orb]").forEach((b) => b.addEventListener("click", () => { state.orbStyle = b.dataset.pickOrb; render(); toast(`已切换为${state.orbStyle === "ball" ? "球状悬浮球" : "导演卡悬浮形态"}`); }));
+        container.querySelectorAll("[data-pick-th]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.pickTh)));
+        container.querySelector("[data-mp-app]")?.addEventListener("click", () => { state.requireApproval = !state.requireApproval; render(); });
+        container.querySelector("[data-mp-batch]")?.addEventListener("click", () => { state.mode = state.mode === "batch" ? "alt" : "batch"; render(); });
+      }
+    }
+
+    function renderStoryInto(listEl, compact = false) {
+      const canEdit = state.role !== "guest";
+      let lastAi = -1;
+      for (let i = state.chat.length - 1; i >= 0; i--) if (!state.chat[i].is_user) { lastAi = i; break; }
+
+      listEl.innerHTML = state.chat.map((m, i) => {
+        const text = m.swipes ? m.swipes[m.swipe_id || 0] : m.mes;
+        if (!compact && state.editingIdx === i && canEdit) {
+          return `
+            <article class="paper">
+              <div class="who-row"><b>编辑 #${i + 1} · ${esc(m.name)}</b></div>
+              <textarea class="textarea" data-edit-ta="${i}">${esc(text)}</textarea>
+              <div class="row" style="justify-content:flex-end;margin-top:7px;">
+                <button type="button" class="btn xs" data-sact="cancel-edit">取消</button>
+                <button type="button" class="btn pri xs" data-sact="save-edit" data-idx="${i}">保存并同步</button>
+              </div>
+            </article>`;
+        }
+        const ops = canEdit ? `
+          <div class="msg-ops">
+            ${!m.is_user && i === lastAi ? `
+              <button type="button" class="mini-op" data-sact="swipe-l" data-idx="${i}">◀</button>
+              <span style="font-size:10.5px;font-family:monospace;opacity:.75;">${(m.swipe_id || 0) + 1}/${(m.swipes || [1]).length}</span>
+              <button type="button" class="mini-op" data-sact="swipe-r" data-idx="${i}">▶</button>` : ""}
+            ${!compact ? `<button type="button" class="mini-op" data-sact="edit" data-idx="${i}" title="编辑">✎</button>` : ""}
+            <button type="button" class="mini-op" data-sact="del" data-idx="${i}" title="删除">🗑</button>
+          </div>` : "";
+        const pad = compact ? ' style="padding:11px 12px;font-size:13px;"' : "";
+        if (m.is_user) {
+          return `<article class="user-floor"${pad}><div class="who-row"><span style="color:var(--accent);font-weight:800;">#${i + 1} · ${esc(m.name)}</span>${ops}</div><div style="white-space:pre-wrap;">${esc(text)}</div></article>`;
+        }
+        const statusHtml = state.renderHtml && m.status
+          ? `<div class="status-sandbox">${Object.entries(m.status).map(([k, v]) => `<div><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("")}</div>`
+          : "";
+        return `<article class="paper${i === 0 ? " opening" : ""}"${pad}><div class="who-row"><span class="who-pill">${esc(m.name)} · #${i + 1}</span>${ops}</div><div style="white-space:pre-wrap;">${esc(text)}</div>${statusHtml}</article>`;
+      }).join("");
+
+      listEl.querySelectorAll("[data-sact]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const act = btn.dataset.sact, idx = Number(btn.dataset.idx), m = state.chat[idx];
+          if (act === "edit") { state.editingIdx = idx; render(); }
+          else if (act === "cancel-edit") { state.editingIdx = -1; render(); }
+          else if (act === "save-edit") {
+            const val = listEl.querySelector(`[data-edit-ta="${idx}"]`)?.value || "";
+            if (m.swipes) m.swipes[m.swipe_id || 0] = val; else m.mes = val;
+            state.editingIdx = -1; render(); toast("已保存并同步 MSG_PATCH");
+          } else if (act === "del") {
+            state.chat.splice(idx, 1); render(); toast("已删除楼层");
+          } else if (act === "swipe-l" || act === "swipe-r") {
+            if (!m.swipes) return;
+            const len = m.swipes.length;
+            m.swipe_id = ((m.swipe_id || 0) + (act === "swipe-r" ? 1 : -1) + len) % len;
+            render(); toast(`已切刷到候选 ${m.swipe_id + 1}/${len}`);
+          }
+        });
+      });
+    }
+
+    function renderPanelInto(wrap, panel, onJumpPanel) {
+      const card = CARDS[state.activeCardId];
+      const isHost = state.role === "host";
+
+      if (panel === "overview") {
+        wrap.innerHTML = `
+          <div class="card">
+            <div class="row-between"><strong style="font-family:var(--serif);font-size:14.5px;">🃏 ${esc(card.name)}</strong><button type="button" class="link-btn" data-p="cards">海报墙换卡 →</button></div>
+            <div style="height:86px;border-radius:11px;background:${card.color};display:grid;place-items:center;color:#fff;font-family:var(--serif);font-weight:900;font-size:21px;">${esc(card.name)}</div>
+            <p class="lead">${esc(card.desc)}</p>
+          </div>
+          <div class="card">
+            <div class="row-between" style="font-size:11.5px;color:var(--sub);"><span>在场成员（${state.mode === "batch" ? "双人合交" : "轮流"}）</span><button type="button" class="link-btn" data-p="room">房间管理 →</button></div>
+            <div class="members">${state.members.map((m) => `<span class="m-chip ${m.role === "host" ? "host" : ""}">[${m.role === "host" ? "房主" : "搭档"}] ${esc(m.name)}</span>`).join("")}</div>
+          </div>`;
+        wrap.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => onJumpPanel(b.dataset.p)));
+      } else if (panel === "cards") {
+        wrap.innerHTML = `
+          <div class="card">
+            <div class="row-between"><b style="font-size:12.5px;">🎭 角色卡海报墙</b><span class="lead">点击切卡</span></div>
+            <div class="poster-wall">${CARDS.map((c) => `
+              <button type="button" class="poster-card ${c.id === state.activeCardId ? "cur" : ""}" data-card="${c.id}">
+                <div class="poster-art" style="background:${c.color};">${esc(c.name.slice(0, 2))}</div>
+                <div class="poster-name">${esc(c.name)}</div>
+              </button>`).join("")}
+            </div>
+          </div>`;
+        wrap.querySelectorAll("[data-card]").forEach((b) => b.addEventListener("click", () => {
+          state.activeCardId = Number(b.dataset.card);
+          if (state.chat[0]) state.chat[0].name = CARDS[state.activeCardId].name;
+          render(); toast(`已切换角色卡：${CARDS[state.activeCardId].name}`);
+        }));
+      } else if (panel === "room") {
+        wrap.innerHTML = `
+          ${isHost && state.pendingGuests.length ? `
+            <div class="approval-box">
+              <b>🔐 新搭档申请入房 (${state.pendingGuests.length})</b>
+              ${state.pendingGuests.map((p) => `<div class="row-between"><span><b>${esc(p.name)}</b></span><div class="row"><button type="button" class="btn pri xs" data-app="${p.peerId}">同意</button><button type="button" class="btn danger xs" data-rej="${p.peerId}">拒绝</button></div></div>`).join("")}
+            </div>` : ""}
+          <div class="card">
+            <div class="row-between" style="font-size:11.5px;color:var(--sub);"><span>联机模式</span><button type="button" class="link-btn" data-rm="poke">👋 催一下</button></div>
+            <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+              <button type="button" data-rm="batch" class="${state.mode === "batch" ? "on" : ""}">双人合交</button>
+              <button type="button" data-rm="alt" class="${state.mode === "alt" ? "on" : ""}">轮流触发</button>
+            </div>
+          </div>
+          <div class="env-box">
+            <div class="row" style="gap:7px;">
+              <span class="seal">密</span>
+              <div style="flex:1;"><div style="font-family:var(--serif);font-weight:900;font-size:12.5px;">加密邀请函</div><div class="lead" style="font-size:11px;">密钥只走 #hash</div></div>
+              <button type="button" class="link-btn" data-rm="mask">${state.showMask ? "隐藏" : "显示"}</button>
+              <button type="button" class="link-btn" data-rm="qr">二维码</button>
+            </div>
+            <div class="row">
+              <input class="input mono" readonly value="${esc(state.showMask ? state.inviteCode : "k9X4mP2nQw7vR1sT.••••••••••")}" />
+              <button type="button" class="btn pri xs" data-rm="copy">复制</button>
+            </div>
+            <button type="button" class="btn soft xs" data-rm="url">📱 复制手机免装伴侣页链接</button>
+            ${state.showQr ? `<div class="paper-qr">${drawQrSvg(state.inviteCode)}<span style="font-size:10.5px;opacity:.75;">手机扫码直连伴侣页</span></div>` : ""}
+          </div>
+          <div class="card">
+            <div class="members">${state.members.map((m) => `<span class="m-chip ${m.role === "host" ? "host" : ""}">[${m.role === "host" ? "房主" : "搭档"}] ${esc(m.name)}${isHost && m.role === "guest" ? `<button type="button" class="kick-x" data-kick="${m.peerId}">×</button>` : ""}</span>`).join("")}</div>
+          </div>`;
+        wrap.querySelector('[data-rm="batch"]')?.addEventListener("click", () => { state.mode = "batch"; render(); });
+        wrap.querySelector('[data-rm="alt"]')?.addEventListener("click", () => { state.mode = "alt"; render(); });
+        wrap.querySelector('[data-rm="poke"]')?.addEventListener("click", triggerPoke);
+        wrap.querySelector('[data-rm="mask"]')?.addEventListener("click", () => { state.showMask = !state.showMask; render(); });
+        wrap.querySelector('[data-rm="qr"]')?.addEventListener("click", () => { state.showQr = !state.showQr; render(); });
+        wrap.querySelector('[data-rm="copy"]')?.addEventListener("click", () => toast("完整邀请码已复制"));
+        wrap.querySelector('[data-rm="url"]')?.addEventListener("click", () => toast("手机伴侣页 #coop= 链接已复制"));
+        wrap.querySelectorAll("[data-app]").forEach((b) => b.addEventListener("click", () => {
+          const p = state.pendingGuests.find((x) => x.peerId === b.dataset.app);
+          state.pendingGuests = state.pendingGuests.filter((x) => x.peerId !== b.dataset.app);
+          if (p) state.members.push({ peerId: p.peerId, role: "guest", name: p.name });
+          render(); toast(`已同意「${p?.name}」入房`);
+        }));
+        wrap.querySelectorAll("[data-rej]").forEach((b) => b.addEventListener("click", () => { state.pendingGuests = state.pendingGuests.filter((x) => x.peerId !== b.dataset.rej); render(); }));
+        wrap.querySelectorAll("[data-kick]").forEach((b) => b.addEventListener("click", () => { state.members = state.members.filter((x) => x.peerId !== b.dataset.kick); render(); toast("已踢出该成员"); }));
+      } else if (panel === "chat") {
+        wrap.innerHTML = `
+          <div class="card">
+            <div class="row-between"><b style="font-size:12.5px;">💬 双方加密私聊</b><span class="lead" style="font-size:11px;">不进剧情</span></div>
+            <div class="pm-list">${state.privateChat.map((m) => `<div class="bubble ${m.role === state.role ? "me" : "them"}"><span class="bwho">${esc(m.name)}</span>${esc(m.text)}</div>`).join("")}</div>
+            <div class="row"><input class="input" data-pm-in placeholder="发一句场外悄悄话…" /><button type="button" class="btn pri xs" data-pm-go>发</button></div>
+          </div>`;
+        const sendPm = () => {
+          const inp = wrap.querySelector("[data-pm-in]");
+          if (!inp?.value.trim()) return;
+          state.privateChat.push({ role: state.role, name: state.role === "guest" ? "大副" : "船长", text: inp.value.trim() });
+          render();
+        };
+        wrap.querySelector("[data-pm-go]")?.addEventListener("click", sendPm);
+        wrap.querySelector("[data-pm-in]")?.addEventListener("keydown", (e) => { if (e.key === "Enter") sendPm(); });
+      } else if (panel === "whisper") {
+        wrap.innerHTML = `
+          <div class="card">
+            <b style="font-size:12.5px;">✉️ 给 AI 递隐藏小纸条</b>
+            <textarea class="textarea" rows="2" data-wh-in placeholder="输入隐藏导演指令…"></textarea>
+            <div class="row-between">
+              <label style="font-size:11px;color:var(--sub);display:inline-flex;gap:4px;align-items:center;"><input data-wh-st type="checkbox"/> 持续生效</label>
+              <button type="button" class="btn pri xs" data-wh-go>加密递纸条</button>
+            </div>
+            ${state.whispers.map((w) => `<div class="batch-item row-between"><div><b>${esc(w.fromName)}</b> · ${w.sticky ? "持续" : "仅下轮"}<div>${isHost ? esc(w.text) : "（已加密送达房主）"}</div></div>${isHost ? `<button type="button" class="kick-x" data-wdel="${w.id}">×</button>` : ""}</div>`).join("") || `<div class="lead">暂无小纸条</div>`}
+          </div>`;
+        wrap.querySelector("[data-wh-go]")?.addEventListener("click", () => {
+          const txt = wrap.querySelector("[data-wh-in]")?.value.trim();
+          if (!txt) return;
+          state.whispers.push({ id: "w_" + Date.now(), fromName: state.role === "guest" ? "大副" : "船长", sticky: wrap.querySelector("[data-wh-st]").checked, text: txt });
+          render(); toast("隐藏小纸条已静默注入");
+        });
+        wrap.querySelectorAll("[data-wdel]").forEach((b) => b.addEventListener("click", () => { state.whispers = state.whispers.filter((w) => w.id !== b.dataset.wdel); render(); }));
+      } else if (panel === "settings") {
+        wrap.innerHTML = `
+          <div class="card">
+            <b style="font-size:12.5px;">🎨 七套主题随心换</b>
+            <div class="themes">${THEMES.map(([id, label, sw, wide]) => `
+              <button type="button" class="theme-btn ${wide ? "wide" : ""}" data-pick-th="${id}" aria-pressed="${id === state.theme}">
+                <span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span>${esc(label)}</span>
+              </button>`).join("")}
+            </div>
+          </div>`;
+        wrap.querySelectorAll("[data-pick-th]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.pickTh)));
+      }
+    }
+
+    function startStream(replyText) {
+      if (state.streamTimer) clearInterval(state.streamTimer);
+      state.busy = true;
+      render();
+      const card = CARDS[state.activeCardId];
+      const full = replyText || "走廊尽头忽然传来三声轻叩，紧接着纸条从门缝下缓缓滑进，仿佛早就料到你们两人的配合……";
+      $("th-stream-box").classList.remove("hidden");
+      $("m-stream-box").classList.remove("hidden");
+      document.querySelectorAll('[data-sync="stream-name"]').forEach((el) => { el.textContent = card.name; });
+      document.querySelectorAll('[data-sync="stream-text"]').forEach((el) => { el.textContent = ""; });
+      let idx = 0;
+      state.streamTimer = setInterval(() => {
+        idx = Math.min(full.length, idx + 8);
+        document.querySelectorAll('[data-sync="stream-text"]').forEach((el) => { el.textContent = full.slice(0, idx); });
+        $("th-story-scroll").scrollTop = $("th-story-scroll").scrollHeight;
+        $("m-story-scroll").scrollTop = $("m-story-scroll").scrollHeight;
+        if (idx >= full.length) {
+          clearInterval(state.streamTimer);
+          state.streamTimer = null;
+          setTimeout(() => {
+            $("th-stream-box").classList.add("hidden");
+            $("m-stream-box").classList.add("hidden");
+            state.busy = false;
+            state.chat.push({
+              is_user: false,
+              name: card.name,
+              swipe_id: 0,
+              swipes: [full, "【候选 2】雨声骤急，对讲机里突然滋啦一声传来新的加密提示……"],
+              status: { 场景: "正门走廊 · 04", 同步: "刚落盘", 信任: "Lv.4 · 92" },
+            });
+            state.whispers = state.whispers.filter((w) => w.sticky);
+            render();
+            $("th-story-scroll").scrollTop = $("th-story-scroll").scrollHeight;
+            $("m-story-scroll").scrollTop = $("m-story-scroll").scrollHeight;
+          }, 300);
+        }
+      }, 220);
+    }
+
+    function sendStory(rawText) {
+      const txt = String(rawText || "").trim();
+      if (!txt) return;
+      if (state.role === "guest" && state.mode === "batch") {
+        state.batchQueue = [{ peerId: "g_1", name: "大副", text: txt }];
+        render(); toast("草稿已提交至房主合交缓冲区！");
+        return;
+      }
+      const merged = state.role === "host" && state.mode === "batch" && state.batchQueue.length
+        ? `【船长】${txt}\n` + state.batchQueue.map((d) => `【${d.name}】${d.text}`).join("\n")
+        : txt;
+      state.batchQueue = [];
+      state.chat.push({ is_user: true, name: state.role === "guest" ? "大副" : "船长", mes: merged });
+      render();
+      startStream("COOP LINK 接住了你们的台词，PC 双栏与手机竖屏同步刷新了最新楼层与状态栏。");
+    }
+
+    function triggerPoke() {
+      toast("👋 已戳一下对方提醒发台词！");
+      [$("pc-stage"), $("mini-phone")].forEach((t) => {
+        if (!t || t.classList.contains("hidden")) return;
+        t.classList.remove("shake"); void t.offsetWidth; t.classList.add("shake");
+      });
+    }
+
+    function render() {
+      const card = CARDS[state.activeCardId];
+      const isActive = state.role !== "idle";
+      const count = state.members.length;
+      const dotCls = !isActive ? "off" : state.busy ? "wait" : "";
+
+      // 分区过滤
+      ["sec-orb", "sec-pc", "sec-mobile"].forEach((id) => {
+        $(id).classList.toggle("hidden", state.secFilter !== "all" && state.secFilter !== id);
+      });
+      document.querySelectorAll("[data-sec-filter]").forEach((b) => b.classList.toggle("on", b.dataset.secFilter === state.secFilter));
+      document.querySelectorAll("[data-quick-th]").forEach((b) => b.classList.toggle("on", b.dataset.quickTh === state.theme));
+      document.querySelectorAll("[data-role-preset]").forEach((b) => b.classList.toggle("on", b.dataset.rolePreset === state.role));
+
+      // 全局同步元素（打板、红绿灯、人数）
+      $("pv-clap").classList.toggle("busy", state.busy);
+      document.querySelectorAll('[data-sync="clap"]').forEach((el) => el.classList.toggle("busy", state.busy));
+      document.querySelectorAll('[data-sync="dot"]').forEach((el) => { el.className = el.classList.contains("ball-dot") ? `dot ball-dot ${dotCls}` : `dot ${dotCls}`; });
+      document.querySelectorAll('[data-sync="cnt"]').forEach((el) => { el.classList.toggle("hidden", !isActive); el.textContent = String(count); });
+      document.querySelectorAll('[data-sync="orb-txt"]').forEach((el) => { el.textContent = !isActive ? "单人就绪" : state.busy ? "写剧中…" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人`; });
+
+      // ① 悬浮球对比卡片 & PC画布悬浮球 & 小手机
+      $("spec-ball").classList.toggle("active", state.orbStyle === "ball");
+      $("spec-clapper").classList.toggle("active", state.orbStyle === "clapper");
+      const cOrb = $("canvas-orb");
+      cOrb.className = `coop-orb ${state.orbStyle} canvas-orb-pos drag-handle${state.pcPhoneView !== "orb" ? " hidden" : ""}`;
+      cOrb.innerHTML = orbInnerHtml(state.orbStyle);
+      $("orb-guide").classList.toggle("hidden", state.pcPhoneView !== "orb");
+      $("mini-phone").classList.toggle("hidden", state.pcPhoneView !== "open");
+      $("ph-tab-home").classList.toggle("on", state.pcPhoneTab === "home");
+      $("ph-tab-set").classList.toggle("on", state.pcPhoneTab === "settings");
+      $("ph-dn").textContent = state.theme === "link-night" ? "☀" : "☾";
+      $("ph-sub").textContent = !isActive ? "单人就绪 · 点击进入游玩界面" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人在线`;
+      $("mock-qr-label").textContent = !isActive ? "COOP LINK" : `COOP · ${state.role === "host" ? "房主" : "搭档"}(${count})`;
+
+      renderMiniPhoneScreen($("phone-screen"), state.pcPhoneTab, (panel) => {
+        state.sidePanel = panel;
+        state.pcPhoneView = "orb";
+        if (state.secFilter === "sec-orb") state.secFilter = "sec-pc";
+        render();
+        $("sec-pc").scrollIntoView({ behavior: "smooth" });
+        toast(`已从简洁小手机启动 PC 游玩剧场（${PANEL_NAMES[panel] || "卡面"}）`);
+      });
+
+      // ② PC 剧场
+      $("th-title").textContent = `${card.name} · PC 游玩剧场`;
+      $("th-subtitle").textContent = `共 ${state.chat.length} 楼 · ${state.role === "host" ? "房主权威" : state.role === "guest" ? "搭档同步" : "单人直连"} · ${state.mode === "batch" ? "双人合交" : "轮流"}`;
+      $("th-floor-stat").textContent = `共 ${state.chat.length} 楼`;
+      $("th-toggle-html").textContent = state.renderHtml ? "🧩 状态栏：开" : "📖 纯净阅读";
+      $("th-toggle-html").classList.toggle("on", state.renderHtml);
+      $("th-dn-btn").textContent = state.theme === "link-night" ? "☀" : "☾";
+      $("th-tab-chat").textContent = `💬 私聊 (${state.privateChat.length})`;
+      $("th-tab-whisper").textContent = `✉️ 递纸条 (${state.whispers.length})`;
+      document.querySelectorAll("[data-side-panel]").forEach((b) => b.classList.toggle("on", b.dataset.sidePanel === state.sidePanel));
+
+      const showBatch = isActive && state.mode === "batch" && state.batchQueue.length > 0;
+      $("th-foot-status").innerHTML = `<span>${state.role === "host" ? "房主" : state.role === "guest" ? "搭档" : "单人"} · ${state.mode === "batch" ? "双人合交" : "轮流"}</span><button type="button" class="link-btn" id="pc-poke">👋 催一下</button>`;
+      $("pc-poke")?.addEventListener("click", triggerPoke);
+      $("th-foot-batch").classList.toggle("hidden", !showBatch);
+      if (showBatch) {
+        $("th-foot-batch").innerHTML = `<div class="row-between"><span><b>合交缓冲：</b>【${esc(state.batchQueue[0].name)}】${esc(state.batchQueue[0].text.slice(0, 30))}…</span><button type="button" class="link-btn" id="pc-clr-b">清空</button></div>`;
+        $("pc-clr-b")?.addEventListener("click", () => { state.batchQueue = []; render(); });
+      }
+      $("th-send-btn").textContent = state.role === "host" && showBatch ? "合交并触发 AI" : state.role === "guest" && state.mode === "batch" ? "提交合交草稿" : "发送";
+      $("th-regen-btn").classList.toggle("hidden", state.role === "guest");
+
+      renderStoryInto($("th-story-list"), false);
+      renderPanelInto($("th-right-panel"), state.sidePanel, (p) => { state.sidePanel = p; render(); });
+
+      // ③ 手机实机 A（手机剧场）
+      $("m-th-title").textContent = card.name;
+      $("m-th-sub").textContent = `${!isActive ? "单人直连" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人`} · ${state.mode === "batch" ? "合交" : "轮流"}`;
+      $("m-th-dn").textContent = state.theme === "link-night" ? "☀" : "☾";
+      $("m-tab-chat").textContent = `💬 私聊(${state.privateChat.length})`;
+      $("m-tab-whisper").textContent = `✉️ 纸条(${state.whispers.length})`;
+      document.querySelectorAll("[data-m-panel]").forEach((b) => b.classList.toggle("on", state.mobileDrawerOpen && b.dataset.mPanel === state.mobilePanel));
+      $("m-sheet-wrap").classList.toggle("hidden", !state.mobileDrawerOpen);
+      $("m-sheet-title").textContent = PANEL_NAMES[state.mobilePanel] || "场控抽屉";
+      $("m-foot-batch").classList.toggle("hidden", !showBatch);
+      if (showBatch) {
+        $("m-foot-batch").innerHTML = `<div class="row-between"><span><b>合交：</b>【${esc(state.batchQueue[0].name)}】已交稿</span><button type="button" class="link-btn" id="m-clr-b">清空</button></div>`;
+        $("m-clr-b")?.addEventListener("click", () => { state.batchQueue = []; render(); });
+      }
+      $("m-regen-btn").classList.toggle("hidden", state.role === "guest");
+
+      renderStoryInto($("m-story-list"), true);
+      if (state.mobileDrawerOpen) {
+        renderPanelInto($("m-sheet-body"), state.mobilePanel, (p) => { state.mobilePanel = p; state.mobileDrawerOpen = true; render(); });
+      }
+
+      // ③ 手机实机 B（手机悬浮球 + 全宽小手机）
+      const mOrb = $("m-orb-btn");
+      mOrb.className = `coop-orb ${state.orbStyle} m-orb-pos drag-handle${state.mobileLauncherOpen ? " hidden" : ""}`;
+      mOrb.innerHTML = orbInnerHtml(state.orbStyle);
+      clampInContainer($("canvas-orb"), $("orb-canvas"));
+      clampInContainer(mOrb, $("m-launcher-vp"));
+      $("m-mini-phone").classList.toggle("hidden", !state.mobileLauncherOpen);
+      $("m-ph-home").classList.toggle("on", state.mobilePhoneTab === "home");
+      $("m-ph-set").classList.toggle("on", state.mobilePhoneTab === "settings");
+      renderMiniPhoneScreen($("m-phone-screen"), state.mobilePhoneTab, (panel) => {
+        state.mobileLauncherOpen = false;
+        state.mobilePanel = panel;
+        state.mobileDrawerOpen = panel !== "overview";
+        render();
+        toast(`手机端已启动 COOP LINK 游玩剧场${panel !== "overview" ? `（自动拉起${PANEL_NAMES[panel]}抽屉）` : ""}`);
+      });
+    }
+
+    function clampInContainer(el, containerEl) {
+      if (!el || !containerEl || el.classList.contains("hidden") || !el.style.left) return;
+      const pr = containerEl.getBoundingClientRect();
+      if (!pr.width || !pr.height) return;
+      const maxL = Math.max(8, pr.width - el.offsetWidth - 8);
+      const maxT = Math.max(8, pr.height - el.offsetHeight - 8);
+      const curL = parseFloat(el.style.left) || 8;
+      const curT = parseFloat(el.style.top) || 8;
+      el.style.left = `${Math.max(8, Math.min(maxL, curL))}px`;
+      el.style.top = `${Math.max(8, Math.min(maxT, curT))}px`;
+    }
+
+    // 拖拽支持（PC 画布悬浮球、小手机、手机实机悬浮球均可丝滑拖拽）
+    function makeDrag(el, handle, containerEl, onClick) {
+      let down = false, moved = false, sx = 0, sy = 0, ol = 0, ot = 0;
+      handle.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        if (el !== handle && ev.target.closest("button")) return;
+        ev.preventDefault();
+        down = true; moved = false;
+        el.classList.add("dragging");
+        const pr = containerEl.getBoundingClientRect(), r = el.getBoundingClientRect();
+        ol = r.left - pr.left; ot = r.top - pr.top;
+        sx = ev.clientX; sy = ev.clientY;
+        try { handle.setPointerCapture?.(ev.pointerId); } catch {}
+      });
+      const onMove = (ev) => {
+        if (!down) return;
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (!moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+          moved = true;
+          el.style.right = "auto"; el.style.bottom = "auto";
+        }
+        if (!moved) return;
+        const pr = containerEl.getBoundingClientRect();
+        const maxL = Math.max(8, pr.width - el.offsetWidth - 8);
+        const maxT = Math.max(8, pr.height - el.offsetHeight - 8);
+        el.style.left = `${Math.max(8, Math.min(maxL, ol + dx))}px`;
+        el.style.top = `${Math.max(8, Math.min(maxT, ot + dy))}px`;
+      };
+      const onUp = () => {
+        if (!down) return;
+        down = false;
+        el.classList.remove("dragging");
+        if (!moved && onClick) onClick();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    }
+    makeDrag($("mini-phone"), $("phone-drag-handle"), $("orb-canvas"));
+    makeDrag($("canvas-orb"), $("canvas-orb"), $("orb-canvas"), () => { state.pcPhoneView = "open"; render(); });
+    makeDrag($("m-orb-btn"), $("m-orb-btn"), $("m-launcher-vp"), () => { state.mobileLauncherOpen = true; render(); });
+
+    // 全局事件
+    document.querySelectorAll("[data-sec-filter]").forEach((b) => b.addEventListener("click", () => { state.secFilter = b.dataset.secFilter; render(); }));
+    document.querySelectorAll("[data-quick-th]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.quickTh)));
+    document.querySelectorAll("[data-role-preset]").forEach((b) => b.addEventListener("click", () => { state.role = b.dataset.rolePreset; render(); }));
+    $("btn-toggle-busy").addEventListener("click", () => {
+      if (state.busy) { state.busy = false; render(); }
+      else startStream();
+    });
+
+    // ① 悬浮球区事件
+    $("spec-ball").addEventListener("click", () => { state.orbStyle = "ball"; state.pcPhoneView = "orb"; render(); toast("已切换为 🫧 球状悬浮球"); });
+    $("spec-clapper").addEventListener("click", () => { state.orbStyle = "clapper"; state.pcPhoneView = "orb"; render(); toast("已切换为 🎬 导演卡（场记板）形态"); });
+    $("canvas-swap-orb").addEventListener("click", () => { state.orbStyle = state.orbStyle === "ball" ? "clapper" : "ball"; state.pcPhoneView = "orb"; render(); });
+    $("mock-qr-toggle").addEventListener("click", () => { state.pcPhoneView = state.pcPhoneView === "open" ? "orb" : "open"; render(); });
+    $("mock-qr-theater").addEventListener("click", () => { if (state.secFilter === "sec-orb") state.secFilter = "sec-pc"; render(); $("sec-pc").scrollIntoView({ behavior: "smooth" }); });
+    $("ph-dn").addEventListener("click", () => applyTheme(state.theme === "link-night" ? "link-milk" : "link-night"));
+    $("ph-min").addEventListener("click", () => { state.pcPhoneView = "orb"; render(); });
+    $("ph-close").addEventListener("click", () => { state.pcPhoneView = "hidden"; render(); toast("点底部 QR 按钮可随时呼出小手机"); });
+    $("ph-tab-home").addEventListener("click", () => { state.pcPhoneTab = "home"; render(); });
+    $("ph-tab-set").addEventListener("click", () => { state.pcPhoneTab = "settings"; render(); });
+
+    // ② PC 剧场事件
+    $("th-dn-btn").addEventListener("click", () => applyTheme(state.theme === "link-night" ? "link-milk" : "link-night"));
+    $("th-to-phone").addEventListener("click", () => { state.pcPhoneView = "open"; if (state.secFilter === "sec-pc") state.secFilter = "sec-orb"; render(); $("sec-orb").scrollIntoView({ behavior: "smooth" }); });
+    $("th-toggle-html").addEventListener("click", () => { state.renderHtml = !state.renderHtml; render(); });
+    $("th-sim-stream").addEventListener("click", () => startStream());
+    $("th-export-md").addEventListener("click", () => toast("已模拟导出 Markdown 剧本 (.md)"));
+    $("th-regen-btn").addEventListener("click", () => startStream("【换一段重写】走廊的灯光闪了两下，新的线索从半掩的门缝里显露出来……"));
+    document.querySelectorAll("[data-side-panel]").forEach((b) => b.addEventListener("click", () => { state.sidePanel = b.dataset.sidePanel; render(); }));
+    $("th-send-btn").addEventListener("click", () => { const v = $("th-input").value; $("th-input").value = ""; sendStory(v); });
+    $("th-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = $("th-input").value; $("th-input").value = ""; sendStory(v); } });
+
+    // ③ 手机实机事件
+    $("m-th-dn").addEventListener("click", () => applyTheme(state.theme === "link-night" ? "link-milk" : "link-night"));
+    $("m-th-html").addEventListener("click", () => { state.renderHtml = !state.renderHtml; render(); toast(state.renderHtml ? "手机状态栏渲染：开" : "手机纯净阅读模式"); });
+    $("m-sheet-close").addEventListener("click", () => { state.mobileDrawerOpen = false; render(); });
+    document.querySelectorAll("[data-m-panel]").forEach((b) => b.addEventListener("click", () => {
+      const p = b.dataset.mPanel;
+      if (state.mobileDrawerOpen && state.mobilePanel === p) { state.mobileDrawerOpen = false; }
+      else { state.mobilePanel = p; state.mobileDrawerOpen = true; }
+      render();
+    }));
+    $("m-regen-btn").addEventListener("click", () => startStream("【手机端换一段】门外雨声骤急，对讲机里传来新的线索……"));
+    $("m-send-btn").addEventListener("click", () => { const v = $("m-input").value; $("m-input").value = ""; sendStory(v); });
+    $("m-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = $("m-input").value; $("m-input").value = ""; sendStory(v); } });
+
+    $("m-qr-btn").addEventListener("click", () => { state.mobileLauncherOpen = !state.mobileLauncherOpen; render(); });
+    $("m-ph-min").addEventListener("click", () => { state.mobileLauncherOpen = false; render(); });
+    $("m-ph-home").addEventListener("click", () => { state.mobilePhoneTab = "home"; render(); });
+    $("m-ph-set").addEventListener("click", () => { state.mobilePhoneTab = "settings"; render(); });
+    $("m-launcher-toggle-orb").addEventListener("click", () => { state.orbStyle = state.orbStyle === "ball" ? "clapper" : "ball"; state.mobileLauncherOpen = false; render(); });
+
+    render();
+  </script>
+</body>
+</html>
