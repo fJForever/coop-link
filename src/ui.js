@@ -5,10 +5,9 @@
 
 import { TRANSPORT_STATUS, isLocalRelayUrl, normalizeRelayBaseUrl, relayToHttpBaseUrl } from "./transport.js";
 
-export const DEFAULT_THEME = "link-night";
+export const DEFAULT_THEME = "impasto";
 
-export const DUO_THEMES = [
-  ["impasto", "油画片场 · Atelier", ["#FBE2D0", "#C95424", "#6D9EC0"], true],
+export const OTHER_THEMES = [
   ["rose", "夜场玫瑰", ["#140D17", "#FF6B9E", "#E9C47E"], false],
   ["amber", "炭黑琥珀", ["#161412", "#E2A648", "#E5483D"], false],
   ["day", "日站风", ["#F5F0E8", "#1D1B1A", "#C8174F"], false],
@@ -16,14 +15,27 @@ export const DUO_THEMES = [
 ];
 
 export const THEME_LABELS = Object.freeze({
+  impasto: "油画主题（☀ 日间）",
+  "impasto-night": "油画主题（☾ 黑夜）",
+  "link-milk": "LINK 奶白（☀ 奶白）",
   "link-night": "LINK 奶白（☾ 黑夜）",
-  "link-milk": "LINK 奶白（☀ 日间）",
-  impasto: "Mini-Duo · 油画片场（Atelier）",
-  rose: "Mini-Duo · 夜场玫瑰",
-  amber: "Mini-Duo · 炭黑琥珀",
-  day: "Mini-Duo · 日站风",
-  of: "Mini-Duo · OnlyFans 风",
+  rose: "夜场玫瑰",
+  amber: "炭黑琥珀",
+  day: "日站风",
+  of: "OnlyFans 风",
 });
+
+export function isDarkTheme(themeId) {
+  return themeId === "impasto-night" || themeId === "link-night" || themeId === "rose" || themeId === "amber";
+}
+
+export function toggleDayNightTheme(themeId) {
+  if (themeId === "impasto") return "impasto-night";
+  if (themeId === "impasto-night") return "impasto";
+  if (themeId === "link-milk") return "link-night";
+  if (themeId === "link-night") return "link-milk";
+  return isDarkTheme(themeId) ? "impasto" : "impasto-night";
+}
 
 const PHONE_ID = "st-coop-phone";
 const ORB_ID = "st-coop-orb";
@@ -370,7 +382,7 @@ export class CoopUI {
           </div>
         </div>
         <div class="stc-top-btns">
-          <button type="button" class="stc-icon-btn" id="stc-dn-quick" title="快切 LINK ☾ 黑夜 / ☀ 奶白">☀</button>
+          <button type="button" class="stc-icon-btn" id="stc-dn-quick" title="快切 ☀ 日间 / ☾ 黑夜">☾</button>
           <button type="button" class="stc-icon-btn" id="stc-min-btn" title="收起为悬浮球">−</button>
           <button type="button" class="stc-icon-btn" id="stc-close-btn" title="隐藏（点 QR 按钮或 /coop 唤出）">×</button>
         </div>
@@ -390,14 +402,14 @@ export class CoopUI {
 
             <button id="stc-enter-play" class="stc-btn pri lg" type="button">
               🎬 进入 COOP LINK 游玩界面
-              <span class="stc-why">Mini-Duo 全屏双栏剧场 · 完整游玩与联机控制</span>
+              <span class="stc-why">全屏双栏 / 手机抽屉剧场 · 完整游玩与联机控制</span>
             </button>
           </div>
 
           <div class="stc-launch-tiles">
             <button type="button" class="stc-tile" data-launch-panel="overview">
-              <div class="stc-tile-top"><span>🃏 拆卡选角</span></div>
-              <span class="stc-tile-sub">AI 提角色 / 秘密信封</span>
+              <div class="stc-tile-top"><span>🃏 提取人物</span></div>
+              <span class="stc-tile-sub">AI 提取人物 / 秘密信封</span>
             </button>
             <button type="button" class="stc-tile" data-launch-panel="room">
               <div class="stc-tile-top"><span>🔐 联机房间</span><span class="stc-tile-badge st-coop-hidden" data-badge="room"></span></div>
@@ -511,26 +523,44 @@ export class CoopUI {
           </div>
 
           <div>
-            <span class="stc-lbl">LINK 家族系列主题（默认黑夜模式）</span>
-            <div class="stc-tp-group on" data-role="tp-link-group">
-              <div class="stc-tp-hd">
-                <i class="stc-tp-dot d-night" data-role="tp-link-dot"></i>
+            <span class="stc-lbl">油画主题（默认）</span>
+            <div class="stc-tp-group on" data-role="tp-impasto-group">
+              <div class="stc-tp-hd" id="stc-impasto-head" style="cursor:pointer;">
+                <i class="stc-tp-dot d-impasto" data-role="tp-impasto-dot"></i>
                 <div class="stc-tp-txt">
-                  <b>LINK 奶白</b>
-                  <small>☾ 黑夜（默认）/ ☀ 奶白日间</small>
+                  <b>油画主题</b>
+                  <small>☀ 日间（默认）/ ☾ 黑夜模式</small>
                 </div>
-                <span class="stc-tp-chk" data-role="tp-link-chk">✓</span>
+                <span class="stc-tp-chk" data-role="tp-impasto-chk">✓</span>
               </div>
               <div class="stc-tp-mode">
-                <button id="stc-seg-night" class="stc-tp-seg on" type="button">☾ 黑夜</button>
-                <button id="stc-seg-milk" class="stc-tp-seg" type="button">☀ 奶白</button>
+                <button id="stc-seg-impasto-day" class="stc-tp-seg on" type="button">☀ 日间</button>
+                <button id="stc-seg-impasto-night" class="stc-tp-seg" type="button">☾ 黑夜</button>
               </div>
             </div>
           </div>
 
           <div>
-            <span class="stc-lbl">Mini-Duo 片场配色</span>
-            <div class="stc-themes" data-role="duo-theme-grid"></div>
+            <span class="stc-lbl">LINK 奶白家族</span>
+            <div class="stc-tp-group" data-role="tp-link-group">
+              <div class="stc-tp-hd" id="stc-link-head" style="cursor:pointer;">
+                <i class="stc-tp-dot d-milk" data-role="tp-link-dot"></i>
+                <div class="stc-tp-txt">
+                  <b>LINK 奶白</b>
+                  <small>☀ 奶白（默认）/ ☾ 梅紫黑夜</small>
+                </div>
+                <span class="stc-tp-chk" data-role="tp-link-chk">✓</span>
+              </div>
+              <div class="stc-tp-mode">
+                <button id="stc-seg-milk" class="stc-tp-seg" type="button">☀ 奶白</button>
+                <button id="stc-seg-night" class="stc-tp-seg" type="button">☾ 黑夜</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <span class="stc-lbl">其他主题</span>
+            <div class="stc-themes" data-role="other-theme-grid"></div>
           </div>
 
           <div class="stc-grid2">
@@ -635,10 +665,14 @@ export class CoopUI {
     prefixInput?.addEventListener("change", () => emitSettings());
 
     $("#stc-dn-quick")?.addEventListener("click", () => {
-      this.setTheme(this.currentState.theme === "link-night" ? "link-milk" : "link-night");
+      this.setTheme(toggleDayNightTheme(this.currentState.theme));
     });
-    $("#stc-seg-night")?.addEventListener("click", () => this.setTheme("link-night"));
+    $("#stc-impasto-head")?.addEventListener("click", () => this.setTheme("impasto"));
+    $("#stc-seg-impasto-day")?.addEventListener("click", () => this.setTheme("impasto"));
+    $("#stc-seg-impasto-night")?.addEventListener("click", () => this.setTheme("impasto-night"));
+    $("#stc-link-head")?.addEventListener("click", () => this.setTheme("link-milk"));
     $("#stc-seg-milk")?.addEventListener("click", () => this.setTheme("link-milk"));
+    $("#stc-seg-night")?.addEventListener("click", () => this.setTheme("link-night"));
     $("#stc-orb-ball")?.addEventListener("click", () => this.setOrbStyle("ball"));
     $("#stc-orb-clapper")?.addEventListener("click", () => this.setOrbStyle("clapper"));
     $("#stc-min-btn")?.addEventListener("click", () => this.setPhoneView("orb"));
@@ -795,9 +829,9 @@ export class CoopUI {
 
     $("#stc-reset-pos-btn")?.addEventListener("click", () => this.resetPositions());
 
-    const grid = $('[data-role="duo-theme-grid"]');
+    const grid = $('[data-role="other-theme-grid"]');
     if (grid) {
-      grid.innerHTML = DUO_THEMES.map(
+      grid.innerHTML = OTHER_THEMES.map(
         ([id, label, colors, isWide]) => `
         <button type="button" class="stc-theme-btn${isWide ? " stc-theme-wide" : ""}" data-theme-pick="${id}" aria-pressed="false">
           <span class="stc-sw">${colors.map((c) => `<i style="background:${c}"></i>`).join("")}</span>
@@ -1007,9 +1041,13 @@ export class CoopUI {
 
     if (this.phoneEl) {
       const $ = (sel) => this.phoneEl.querySelector(sel);
+      const isImpastoDay = s.theme === "impasto";
+      const isImpastoNight = s.theme === "impasto-night";
+      const isImpastoSeries = isImpastoDay || isImpastoNight;
       const isLinkNight = s.theme === "link-night";
       const isLinkMilk = s.theme === "link-milk";
       const isLinkSeries = isLinkNight || isLinkMilk;
+      const darkNow = isDarkTheme(s.theme);
       const count = Math.max(1, s.members?.length || 1);
 
       this.phoneEl.classList.toggle("st-coop-hidden", this.phoneView !== "open");
@@ -1031,8 +1069,8 @@ export class CoopUI {
 
       const quickDn = $("#stc-dn-quick");
       if (quickDn) {
-        quickDn.textContent = isLinkNight ? "☀" : "☾";
-        quickDn.title = isLinkNight ? "切换到 LINK ☀ 奶白日间" : "切换到 LINK ☾ 黑夜模式";
+        quickDn.textContent = darkNow ? "☀" : "☾";
+        quickDn.title = darkNow ? "切换到日间模式" : "切换到黑夜模式";
       }
 
       const pDot = $('[data-role="phone-dot"]');
@@ -1140,14 +1178,22 @@ export class CoopUI {
         }
       }
 
-      // 主题状态同步
+      // 主题状态同步：油画主题（默认）+ LINK 奶白家族（默认奶白）+ 其他主题
+      $('[data-role="tp-impasto-group"]')?.classList.toggle("on", isImpastoSeries);
+      const impChk = $('[data-role="tp-impasto-chk"]');
+      if (impChk) impChk.style.opacity = isImpastoSeries ? "1" : "0";
+      const impDot = $('[data-role="tp-impasto-dot"]');
+      if (impDot) impDot.className = `stc-tp-dot ${isImpastoNight ? "d-impasto-night" : "d-impasto"}`;
+      $("#stc-seg-impasto-day")?.classList.toggle("on", isImpastoDay);
+      $("#stc-seg-impasto-night")?.classList.toggle("on", isImpastoNight);
+
       $('[data-role="tp-link-group"]')?.classList.toggle("on", isLinkSeries);
       const chk = $('[data-role="tp-link-chk"]');
       if (chk) chk.style.opacity = isLinkSeries ? "1" : "0";
       const tpDot = $('[data-role="tp-link-dot"]');
-      if (tpDot) tpDot.className = `stc-tp-dot ${isLinkMilk ? "d-milk" : "d-night"}`;
-      $("#stc-seg-night")?.classList.toggle("on", isLinkNight);
+      if (tpDot) tpDot.className = `stc-tp-dot ${isLinkNight ? "d-night" : "d-milk"}`;
       $("#stc-seg-milk")?.classList.toggle("on", isLinkMilk);
+      $("#stc-seg-night")?.classList.toggle("on", isLinkNight);
       $("#stc-orb-ball")?.classList.toggle("on", s.orbStyle !== "clapper");
       $("#stc-orb-clapper")?.classList.toggle("on", s.orbStyle === "clapper");
 

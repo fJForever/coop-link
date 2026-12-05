@@ -616,7 +616,7 @@ export class GuestEngine {
     const wasNearBottom =
       chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 180;
 
-    const theme = this.getSettings?.()?.theme || "link-night";
+    const theme = this.getSettings?.()?.theme || "impasto";
     let previewEl = document.getElementById(STREAM_PREVIEW_ID);
     if (!previewEl) {
       previewEl = document.createElement("div");

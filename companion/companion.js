@@ -7,9 +7,10 @@ const TEXT_ENC = new TextEncoder();
 const TEXT_DEC = new TextDecoder();
 
 const THEMES = [
-  ["link-night", "LINK 黑夜（默认）", ["#120a13", "#c06cc2", "#d6bd96"]],
-  ["link-milk", "LINK 奶白（日间）", ["#fff6fa", "#ff83bc", "#e5488f"]],
-  ["impasto", "油画片场 · Atelier", ["#fbe2d0", "#c95424", "#6d9ec0"]],
+  ["impasto", "油画主题 · ☀ 日间（默认）", ["#fbe2d0", "#c95424", "#6d9ec0"]],
+  ["impasto-night", "油画主题 · ☾ 黑夜", ["#19110e", "#e57a44", "#f0b85a"]],
+  ["link-milk", "LINK 奶白 · ☀ 奶白", ["#fff6fa", "#ff83bc", "#e5488f"]],
+  ["link-night", "LINK 奶白 · ☾ 黑夜", ["#120a13", "#c06cc2", "#d6bd96"]],
   ["rose", "夜场玫瑰", ["#140d17", "#ff6b9e", "#e9c47e"]],
   ["amber", "炭黑琥珀", ["#161412", "#e2a648", "#e5483d"]],
 ];
@@ -108,7 +109,7 @@ function splitUtf8(str, maxBytes = MAX_CHUNK_BYTES) {
   return out;
 }
 
-// ───────── 安全沙盒 HTML 状态栏渲染（Mini-Duo 风格） ─────────
+// ───────── 安全沙盒 HTML 状态栏渲染 ─────────
 let frameSeq = 0;
 window.addEventListener("message", (ev) => {
   const d = ev?.data;
@@ -205,7 +206,7 @@ function renderRichText(raw, renderHtml) {
 
 // ───────── 客户端状态 ─────────
 const S = {
-  theme: "link-night",
+  theme: "impasto",
   connected: false,
   intentionalClose: false,
   ws: null,
@@ -275,7 +276,8 @@ function renderThemePickers() {
       btn.addEventListener("click", () => setTheme(btn.dataset.pickTheme));
     });
   }
-  $("btn-theme-cycle").textContent = S.theme === "link-night" ? "☀" : S.theme === "link-milk" ? "🎨" : "☾";
+  const dark = S.theme === "impasto-night" || S.theme === "link-night" || S.theme === "rose" || S.theme === "amber";
+  $("btn-theme-cycle").textContent = dark ? "☀" : "☾";
 }
 
 function normalizeWsBase(raw) {
@@ -665,7 +667,7 @@ function init() {
   renderThemePickers();
 
   $("btn-theme-cycle").addEventListener("click", () => {
-    const order = ["link-night", "link-milk", "impasto"];
+    const order = ["impasto", "impasto-night", "link-milk", "link-night"];
     const next = order[(order.indexOf(S.theme) + 1) % order.length];
     setTheme(next);
   });

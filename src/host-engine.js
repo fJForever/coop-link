@@ -56,7 +56,7 @@ export class HostEngine {
     this.batchQueue = new Map(); // peerId -> { peerId, nickname, roleName, text, updatedAt }
     this.privateChat = []; // 双方加密私聊记录（仅内存，不进剧情）
     this.whispers = []; // 给 AI 递的隐藏小纸条（仅房主侧注入 Prompt）
-    this.roleBoard = null; // Mini-Duo 拆卡角色板与认领状态
+    this.roleBoard = null; // 提取人物角色板与认领状态
 
     // 增量同步环形日志与删除定位影子索引
     this.revLog = [];
@@ -535,7 +535,7 @@ export class HostEngine {
     );
   }
 
-  // ───────── Mini-Duo 拆卡角色板与双人认领同步 ─────────
+  // ───────── 提取人物角色板与双人认领同步 ─────────
 
   async setRoleBoard(board, broadcast = true) {
     this.roleBoard = board ? safeJsonClone(board) : null;

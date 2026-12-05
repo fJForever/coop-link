@@ -40,6 +40,13 @@ import {
   parseAnalyzedCardJson,
   quickExtractRolesFromCard,
 } from "../src/card-analyzer.js";
+import {
+  DEFAULT_THEME,
+  OTHER_THEMES,
+  THEME_LABELS,
+  isDarkTheme,
+  toggleDayNightTheme,
+} from "../src/ui.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -126,7 +133,17 @@ async function runUnitTests() {
   const exportedMd = exportChatToMarkdown([{ name: "COOP LINK", mes: mixedMes }], "测试剧场");
   assert.ok(exportedMd.includes("# 测试剧场") && exportedMd.includes("剧情第一段") && !exportedMd.includes("内部思考"));
 
-  // 校验 v0.4.0 Mini-Duo 拆卡提取角色 + 去前端代码 + 选角静默注入 + 私密加料抽卡
+  // 校验 v0.4.1 提取人物 + 去前端代码 + 选角静默注入 + 私密加料抽卡 + 默认油画主题（日/夜）与 LINK 奶白家族
+  assert.equal(DEFAULT_THEME, "impasto");
+  assert.ok(THEME_LABELS["impasto-night"]);
+  assert.equal(OTHER_THEMES.length, 4);
+  assert.equal(toggleDayNightTheme("impasto"), "impasto-night");
+  assert.equal(toggleDayNightTheme("impasto-night"), "impasto");
+  assert.equal(toggleDayNightTheme("link-milk"), "link-night");
+  assert.equal(toggleDayNightTheme("link-night"), "link-milk");
+  assert.equal(isDarkTheme("impasto-night"), true);
+  assert.equal(isDarkTheme("impasto"), false);
+  assert.equal(isDarkTheme("link-milk"), false);
   const quickRes = quickExtractRolesFromCard({
     name: "Seraphina",
     description: "<style>.x{}</style>森林守护者，温柔而敏锐。",
@@ -690,8 +707,8 @@ async function runLiveRelayTests(baseHttpUrl) {
     await hostEngine.clearWhispers(null);
     assert.equal(extensionPrompts.get("st_coop_whisper"), "");
 
-    // 4.10 v0.4.0：Mini-Duo 拆卡选角板同步与搭档端到端认领角色（ROLE_BOARD / ROLE_CLAIM）
-    console.log("  -> 校验 v0.4.0：拆卡角色板与搭档加密认领同步...");
+    // 4.10 v0.4.1：提取人物角色板同步与搭档端到端认领角色（ROLE_BOARD / ROLE_CLAIM）
+    console.log("  -> 校验 v0.4.1：提取人物角色板与搭档加密认领同步...");
     await hostEngine.setRoleBoard(
       {
         fingerprint: "card_fp_1",

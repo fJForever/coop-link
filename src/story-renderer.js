@@ -1,4 +1,4 @@
-// ST-Coop 剧情富文本与安全沙盒 HTML 状态栏渲染器（Mini-Duo 沙盒块切分 + ResizeObserver）
+// ST-Coop 剧情富文本与安全沙盒 HTML 状态栏渲染器（沙盒块切分 + ResizeObserver）
 // 零依赖、零构建，同时支持酒馆剧场模式与离线单测校验
 
 let frameSeq = 0;

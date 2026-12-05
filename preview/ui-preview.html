@@ -1,49 +1,87 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="link-night">
+<html lang="zh-CN" data-theme="impasto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>COOP LINK · 全景交互预览（悬浮球双形态 / PC 游玩剧场 / 手机端游玩剧场）</title>
   <style>
     /* ═══════════════════════════════════════════════════════════════════
-       COOP LINK 七套主题体系（默认：LINK 奶白 · ☾ 黑夜模式）
+       COOP LINK 八套主题体系：油画主题（默认：☀ 日间 / ☾ 黑夜）+ LINK 奶白家族 + 其他主题
        ═══════════════════════════════════════════════════════════════════ */
-    :root, :root[data-theme="link-night"] {
-      color-scheme: dark;
-      --bg: #120a13;
+    :root, :root[data-theme="impasto"] {
+      color-scheme: light;
+      --bg: #fbe2d0;
       --bg-image:
-        radial-gradient(120% 70% at 12% -8%, rgba(150,62,156,.24), transparent 62%),
-        radial-gradient(110% 60% at 92% 6%, rgba(214,189,150,.08), transparent 58%),
-        linear-gradient(180deg, #1b0e1d 0%, #120a13 55%, #09050a 100%);
-      --surface: rgba(238,222,242,.065);
-      --surface-solid: #1e1320;
-      --surface2: rgba(238,222,242,.10);
-      --ink: #f4ece3;
-      --sub: #b9a5ad;
-      --faint: #958290;
-      --line: rgba(232,214,236,.14);
-      --line-strong: rgba(192,108,194,.45);
-      --input: rgba(14,7,16,.88);
-      --accent: #c06cc2;
-      --accent-btn: linear-gradient(135deg, #c06cc2, #8f3993);
-      --accent-ink: #fff7fc;
-      --accent-soft: rgba(192,108,194,.18);
-      --accent-glow: rgba(192,108,194,.45);
-      --accent2: #d6bd96;
-      --ok: #5fd08e;
-      --danger: #e0566f;
-      --paper: #f6efe6;
-      --paper-ink: #2a1820;
-      --paper-sub: #8a5a6c;
-      --seal-bg: linear-gradient(135deg, #c06cc2, #76207a);
-      --seal-ink: #fff3fa;
-      --card-shadow: 0 4px 16px rgba(0,0,0,.28);
-      --shadow: 0 18px 46px rgba(0,0,0,.62);
-      --clap-arm: repeating-linear-gradient(-55deg, #3a1240 0 5px, #e2b6df 5px 10px);
-      --clap-arm-bd: #76207a;
-      --clap-bd: linear-gradient(135deg, #9b469f, #5e1868);
-      --clap-bd-line: #d6bd96;
-      --clap-ink: #f4ece3;
+        radial-gradient(920px 540px at 14% 0%, rgba(255,248,238,.78), transparent 62%),
+        radial-gradient(780px 520px at 92% 8%, rgba(246,184,148,.58), transparent 60%),
+        repeating-linear-gradient(125deg, rgba(255,255,255,.14) 0 10px, rgba(242,182,144,.08) 10px 22px);
+      --surface: linear-gradient(180deg, #fffcf7 0%, #fff5e9 100%);
+      --surface-solid: #fff9f1;
+      --surface2: #f9e9d8;
+      --ink: #2b1f1a;
+      --sub: #5e4436;
+      --faint: #846553;
+      --line: #e1be9e;
+      --line-strong: #d5ab86;
+      --input: #fffefb;
+      --accent: #c95424;
+      --accent-btn: linear-gradient(180deg, #dc6932 0%, #be491d 100%);
+      --accent-ink: #fffaf2;
+      --accent-soft: #fce8d6;
+      --accent-glow: rgba(201,84,36,.32);
+      --accent2: #6d9ec0;
+      --ok: #4a6f3b;
+      --danger: #ad3a2b;
+      --paper: linear-gradient(180deg, #fffefb 0%, #fff6ea 100%);
+      --paper-ink: #2b1f1a;
+      --paper-sub: #7c5b48;
+      --seal-bg: linear-gradient(145deg, #dc6932, #b23f18);
+      --seal-ink: #fffaf2;
+      --card-shadow: 0 3px 0 rgba(195,123,53,.18), 0 12px 24px -12px rgba(118,65,30,.22), inset 0 1.5px 0 rgba(255,255,255,.92);
+      --shadow: 0 4px 0 rgba(195,123,53,.22), 0 20px 42px -12px rgba(118,65,30,.32), inset 0 2px 0 rgba(255,255,255,.88);
+      --clap-arm: repeating-linear-gradient(-55deg, #4a2f1d 0 5px, #fff4e4 5px 10px);
+      --clap-arm-bd: #4a2f1d;
+      --clap-bd: linear-gradient(145deg, #dc6932, #b8431b);
+      --clap-bd-line: #8d3012;
+      --clap-ink: #fffaf2;
+    }
+
+    :root[data-theme="impasto-night"] {
+      color-scheme: dark;
+      --bg: #19110e;
+      --bg-image:
+        radial-gradient(840px 480px at 14% 0%, rgba(229,122,68,.20), transparent 62%),
+        radial-gradient(640px 420px at 90% 10%, rgba(232,184,97,.11), transparent 60%),
+        repeating-linear-gradient(125deg, rgba(255,226,194,.045) 0 10px, rgba(0,0,0,.14) 10px 22px);
+      --surface: linear-gradient(180deg, #2b1e18 0%, #211611 100%);
+      --surface-solid: #261a14;
+      --surface2: #33241c;
+      --ink: #f7eadb;
+      --sub: #c6ab94;
+      --faint: #9b806c;
+      --line: #4d3629;
+      --line-strong: #734e38;
+      --input: #17100c;
+      --accent: #e57a44;
+      --accent-btn: linear-gradient(180deg, #eb844d 0%, #c45221 100%);
+      --accent-ink: #fffaf2;
+      --accent-soft: rgba(229,122,68,.20);
+      --accent-glow: rgba(229,122,68,.42);
+      --accent2: #8ab4d4;
+      --ok: #78b86a;
+      --danger: #e46252;
+      --paper: linear-gradient(180deg, #2d201a 0%, #241914 100%);
+      --paper-ink: #f6e7d7;
+      --paper-sub: #c6a88f;
+      --seal-bg: linear-gradient(145deg, #eb844d, #b84419);
+      --seal-ink: #fffaf2;
+      --card-shadow: 0 3px 0 rgba(0,0,0,.34), 0 12px 26px -10px rgba(0,0,0,.52), inset 0 1.5px 0 rgba(255,224,190,.10);
+      --shadow: 0 4px 0 rgba(0,0,0,.38), 0 20px 44px -10px rgba(0,0,0,.68), inset 0 1.5px 0 rgba(255,224,190,.12);
+      --clap-arm: repeating-linear-gradient(-55deg, #2e1b11 0 5px, #f2d2ad 5px 10px);
+      --clap-arm-bd: #6b452e;
+      --clap-bd: linear-gradient(145deg, #e57a44, #a83f18);
+      --clap-bd-line: #f0b85a;
+      --clap-ink: #fffaf2;
     }
 
     :root[data-theme="link-milk"] {
@@ -83,42 +121,42 @@
       --clap-ink: #ffffff;
     }
 
-    :root[data-theme="impasto"] {
-      color-scheme: light;
-      --bg: #fbe2d0;
+    :root[data-theme="link-night"] {
+      color-scheme: dark;
+      --bg: #120a13;
       --bg-image:
-        radial-gradient(920px 540px at 14% 0%, rgba(255,248,238,.78), transparent 62%),
-        radial-gradient(780px 520px at 92% 8%, rgba(246,184,148,.58), transparent 60%),
-        repeating-linear-gradient(125deg, rgba(255,255,255,.14) 0 10px, rgba(242,182,144,.08) 10px 22px);
-      --surface: linear-gradient(180deg, #fffcf7 0%, #fff5e9 100%);
-      --surface-solid: #fff9f1;
-      --surface2: #f9e9d8;
-      --ink: #2b1f1a;
-      --sub: #5e4436;
-      --faint: #846553;
-      --line: #e1be9e;
-      --line-strong: #d5ab86;
-      --input: #fffefb;
-      --accent: #c95424;
-      --accent-btn: linear-gradient(180deg, #dc6932 0%, #be491d 100%);
-      --accent-ink: #fffaf2;
-      --accent-soft: #fce8d6;
-      --accent-glow: rgba(201,84,36,.32);
-      --accent2: #6d9ec0;
-      --ok: #4a6f3b;
-      --danger: #ad3a2b;
-      --paper: linear-gradient(180deg, #fffefb 0%, #fff6ea 100%);
-      --paper-ink: #2b1f1a;
-      --paper-sub: #7c5b48;
-      --seal-bg: linear-gradient(145deg, #dc6932, #b23f18);
-      --seal-ink: #fffaf2;
-      --card-shadow: 0 3px 0 rgba(195,123,53,.18), 0 12px 24px -12px rgba(118,65,30,.22), inset 0 1.5px 0 rgba(255,255,255,.92);
-      --shadow: 0 4px 0 rgba(195,123,53,.22), 0 20px 42px -12px rgba(118,65,30,.32), inset 0 2px 0 rgba(255,255,255,.88);
-      --clap-arm: repeating-linear-gradient(-55deg, #4a2f1d 0 5px, #fff4e4 5px 10px);
-      --clap-arm-bd: #4a2f1d;
-      --clap-bd: linear-gradient(145deg, #dc6932, #b8431b);
-      --clap-bd-line: #8d3012;
-      --clap-ink: #fffaf2;
+        radial-gradient(120% 70% at 12% -8%, rgba(150,62,156,.24), transparent 62%),
+        radial-gradient(110% 60% at 92% 6%, rgba(214,189,150,.08), transparent 58%),
+        linear-gradient(180deg, #1b0e1d 0%, #120a13 55%, #09050a 100%);
+      --surface: rgba(238,222,242,.065);
+      --surface-solid: #1e1320;
+      --surface2: rgba(238,222,242,.10);
+      --ink: #f4ece3;
+      --sub: #b9a5ad;
+      --faint: #958290;
+      --line: rgba(232,214,236,.14);
+      --line-strong: rgba(192,108,194,.45);
+      --input: rgba(14,7,16,.88);
+      --accent: #c06cc2;
+      --accent-btn: linear-gradient(135deg, #c06cc2, #8f3993);
+      --accent-ink: #fff7fc;
+      --accent-soft: rgba(192,108,194,.18);
+      --accent-glow: rgba(192,108,194,.45);
+      --accent2: #d6bd96;
+      --ok: #5fd08e;
+      --danger: #e0566f;
+      --paper: #f6efe6;
+      --paper-ink: #2a1820;
+      --paper-sub: #8a5a6c;
+      --seal-bg: linear-gradient(135deg, #c06cc2, #76207a);
+      --seal-ink: #fff3fa;
+      --card-shadow: 0 4px 16px rgba(0,0,0,.28);
+      --shadow: 0 18px 46px rgba(0,0,0,.62);
+      --clap-arm: repeating-linear-gradient(-55deg, #3a1240 0 5px, #e2b6df 5px 10px);
+      --clap-arm-bd: #76207a;
+      --clap-bd: linear-gradient(135deg, #9b469f, #5e1868);
+      --clap-bd-line: #d6bd96;
+      --clap-ink: #f4ece3;
     }
 
     :root[data-theme="rose"] {
@@ -550,9 +588,10 @@
           <button data-sec-filter="sec-mobile" type="button">③ 手机游玩</button>
         </div>
         <div class="seg" role="group" aria-label="常用主题">
-          <button data-quick-th="link-night" type="button" class="on">☾ 黑夜</button>
+          <button data-quick-th="impasto" type="button" class="on">🎨 油画日</button>
+          <button data-quick-th="impasto-night" type="button">🌙 油画夜</button>
           <button data-quick-th="link-milk" type="button">☀ 奶白</button>
-          <button data-quick-th="impasto" type="button">🎨 油画</button>
+          <button data-quick-th="link-night" type="button">☾ LINK夜</button>
         </div>
         <div class="seg" role="group" aria-label="身份预设">
           <button data-role-preset="host" type="button" class="on">房主</button>
@@ -593,7 +632,7 @@
         <div id="spec-clapper" class="orb-spec-card">
           <div>
             <div style="font-weight:900;font-size:14.5px;">🎬 形态 B：导演卡（场记板悬浮卡）</div>
-            <p class="lead" style="margin-top:4px;">Mini-Duo 招牌微型打板卡：AI 生成回复时顶部斜纹打板臂自动咔哒打板，一眼直看当前身份与联机人数。</p>
+            <p class="lead" style="margin-top:4px;">招牌微型打板卡：AI 生成回复时顶部斜纹打板臂自动咔哒打板，一眼直看当前身份与联机人数。</p>
           </div>
           <div class="orb-spec-demo">
             <div class="coop-orb clapper">
@@ -681,7 +720,7 @@
     <!-- ═══════════════════════════════════════════════════════ -->
     <section id="sec-pc" class="sec">
       <div class="sec-head">
-        <div class="sec-title"><span class="sec-num">② PC 端游玩界面</span> 宽屏双栏剧场（Mini-Duo 架构）</div>
+        <div class="sec-title"><span class="sec-num">② PC 端游玩界面</span> 宽屏双栏剧场</div>
         <div class="sec-desc">左栏完整剧情纸张流（沙盒状态栏 / 切刷 / 编辑 / 删除 / 流式吐字 / 导出），右栏 6 大场控面板与合交发言区</div>
       </div>
 
@@ -727,7 +766,7 @@
 
           <aside class="th-side-col">
             <div class="th-tools">
-              <button type="button" class="tool-chip on" data-side-panel="overview">🃏 拆卡</button>
+              <button type="button" class="tool-chip on" data-side-panel="overview">🃏 提取人物</button>
               <button type="button" class="tool-chip" data-side-panel="cards">🎭 换卡</button>
               <button type="button" class="tool-chip" data-side-panel="room">🔐 联机</button>
               <button type="button" class="tool-chip" data-side-panel="chat" id="th-tab-chat">💬 私聊</button>
@@ -802,7 +841,7 @@
               <!-- 手机底部 Dock：工具胶囊条 + 可收起抽屉 + 紧凑输入框 -->
               <div class="m-th-dock">
                 <div class="th-tools" id="m-tools">
-                  <button type="button" class="tool-chip" data-m-panel="overview">🃏 拆卡</button>
+                  <button type="button" class="tool-chip" data-m-panel="overview">🃏 提取人物</button>
                   <button type="button" class="tool-chip" data-m-panel="cards">🎭 换卡</button>
                   <button type="button" class="tool-chip" data-m-panel="room">🔐 联机</button>
                   <button type="button" class="tool-chip" data-m-panel="chat" id="m-tab-chat">💬 私聊</button>
@@ -907,15 +946,42 @@
   </div>
 
   <script>
-    const THEMES = [
-      ["link-night", "LINK 奶白 · ☾ 黑夜（默认）", ["#120a13", "#c06cc2", "#d6bd96"], true],
-      ["link-milk", "LINK 奶白 · ☀ 日间", ["#fff6fa", "#ff83bc", "#e5488f"], false],
-      ["impasto", "油画片场 · Atelier", ["#fbe2d0", "#c95424", "#6d9ec0"], false],
+    const OTHER_THEMES = [
       ["rose", "夜场玫瑰", ["#140d17", "#ff6b9e", "#e9c47e"], false],
       ["amber", "炭黑琥珀", ["#161412", "#e2a648", "#e5483d"], false],
       ["day", "日站风", ["#f5f0e8", "#1d1b1a", "#c8174f"], false],
       ["of", "OnlyFans 风", ["#ffffff", "#00aff0", "#0077b5"], false],
     ];
+
+    function isDark(t) {
+      return t === "impasto-night" || t === "link-night" || t === "rose" || t === "amber";
+    }
+    function toggleDayNight(t) {
+      if (t === "impasto") return "impasto-night";
+      if (t === "impasto-night") return "impasto";
+      if (t === "link-milk") return "link-night";
+      if (t === "link-night") return "link-milk";
+      return isDark(t) ? "impasto" : "impasto-night";
+    }
+    function renderThemeGroupsHtml() {
+      return `
+        <b style="font-size:11.5px;color:var(--sub);">油画主题（默认）</b>
+        <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+          <button type="button" data-pick-th="impasto" class="${state.theme === "impasto" ? "on" : ""}">☀ 油画日间</button>
+          <button type="button" data-pick-th="impasto-night" class="${state.theme === "impasto-night" ? "on" : ""}">☾ 油画黑夜</button>
+        </div>
+        <b style="font-size:11.5px;color:var(--sub);margin-top:3px;">LINK 奶白家族</b>
+        <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
+          <button type="button" data-pick-th="link-milk" class="${state.theme === "link-milk" ? "on" : ""}">☀ 奶白（默认）</button>
+          <button type="button" data-pick-th="link-night" class="${state.theme === "link-night" ? "on" : ""}">☾ 黑夜（梅紫）</button>
+        </div>
+        <b style="font-size:11.5px;color:var(--sub);margin-top:3px;">其他主题</b>
+        <div class="themes">${OTHER_THEMES.map(([id, label, sw]) => `
+          <button type="button" class="theme-btn" data-pick-th="${id}" aria-pressed="${id === state.theme}">
+            <span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span>${esc(label)}</span>
+          </button>`).join("")}
+        </div>`;
+    }
 
     const CARDS = [
       { id: 0, name: "COOP LINK", color: "linear-gradient(135deg,#8f3993,#42154a)", desc: "双人实时加密联机剧场示例卡：支持 HTML 沙盒状态栏、合交发词、双人私聊与隐藏导演纸条。" },
@@ -924,7 +990,7 @@
     ];
 
     const PANEL_NAMES = {
-      overview: "🃏 拆卡选角",
+      overview: "🃏 提取人物",
       cards: "🎭 切换角色卡",
       room: "🔐 联机房间",
       chat: "💬 双人私聊",
@@ -940,7 +1006,7 @@
 
     const state = {
       secFilter: "all",
-      theme: "link-night",
+      theme: "impasto",
       role: "host",
       mode: "batch",
       orbStyle: "ball", // "ball" | "clapper"
@@ -1085,10 +1151,10 @@
             </button>
           </div>
           <div class="launch-tiles">
-            <button type="button" class="tile" data-go-play="cards"><div class="tile-top"><span>🎭 选角色卡</span></div><span class="tile-sub">海报墙切卡 / 新对话</span></button>
+            <button type="button" class="tile" data-go-play="overview"><div class="tile-top"><span>🃏 提取人物</span></div><span class="tile-sub">AI 提人物 / 秘密信封</span></button>
             <button type="button" class="tile" data-go-play="room"><div class="tile-top"><span>🔐 联机房间</span>${roomBadge ? `<span class="tile-badge">${roomBadge}</span>` : ""}</div><span class="tile-sub">${isActive ? `${isHost ? "房主" : "搭档"} · ${state.mode === "batch" ? "合交" : "轮流"}` : "开房 / 入房"}</span></button>
             <button type="button" class="tile" data-go-play="chat"><div class="tile-top"><span>💬 双人私聊</span>${state.privateChat.length ? `<span class="tile-badge">${state.privateChat.length}</span>` : ""}</div><span class="tile-sub">场外加密悄悄话</span></button>
-            <button type="button" class="tile" data-go-play="whisper"><div class="tile-top"><span>✉️ 递小纸条</span>${state.whispers.length ? `<span class="tile-badge">${state.whispers.length}</span>` : ""}</div><span class="tile-sub">隐藏 AI 导演指令</span></button>
+            <button type="button" class="tile" data-go-play="whisper"><div class="tile-top"><span>✉️ 导演台</span>${state.whispers.length ? `<span class="tile-badge">${state.whispers.length}</span>` : ""}</div><span class="tile-sub">口味 / 加料 / 纸条</span></button>
           </div>
           ${isActive ? `
             <div class="card" style="padding:8px 10px;gap:6px;">
@@ -1179,13 +1245,8 @@
               <button type="button" class="${state.orbStyle === "clapper" ? "on" : ""}" data-pick-orb="clapper">🎬 导演卡</button>
             </div>
           </div>
-          <div class="card" style="gap:7px;">
-            <b style="font-size:12px;">🎨 主题切换（默认 LINK ☾ 黑夜）</b>
-            <div class="themes">${THEMES.map(([id, label, sw, wide]) => `
-              <button type="button" class="theme-btn ${wide ? "wide" : ""}" data-pick-th="${id}" aria-pressed="${id === state.theme}">
-                <span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span>${esc(label)}</span>
-              </button>`).join("")}
-            </div>
+          <div class="card" style="gap:6px;">
+            ${renderThemeGroupsHtml()}
           </div>
           <div class="card" style="gap:6px;">
             <button type="button" class="tick" data-mp-app aria-pressed="${state.requireApproval}"><span class="tick-box"></span><span>新成员入房需房主手动审批</span></button>
@@ -1304,7 +1365,7 @@
           <div class="card">
             <div class="row-between"><strong style="font-family:var(--serif);font-size:14.5px;">🃏 ${esc(card.name)}</strong><button type="button" class="link-btn" data-p="cards">海报墙换卡 →</button></div>
             <div class="row" style="gap:6px;">
-              <button type="button" class="btn pri xs" data-ov="ai" style="flex:1;">🤖 AI 深度拆卡提取角色</button>
+              <button type="button" class="btn pri xs" data-ov="ai" style="flex:1;">🤖 AI 深度提取人物</button>
               <button type="button" class="btn soft xs" data-p="room">🔐 联机</button>
             </div>
             ${state.extractedRoles.map((r) => {
@@ -1318,7 +1379,7 @@
             }).join("")}
           </div>`;
         wrap.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => onJumpPanel(b.dataset.p)));
-        wrap.querySelector('[data-ov="ai"]')?.addEventListener("click", () => toast("已调用酒馆当前 AI 深度拆卡并缓存（静默注入选角分工）"));
+        wrap.querySelector('[data-ov="ai"]')?.addEventListener("click", () => toast("已调用酒馆当前 AI 深度提取人物并缓存（静默注入选角分工）"));
         wrap.querySelectorAll("[data-claim]").forEach((b) => b.addEventListener("click", () => { state.myRoleId = b.dataset.claim; render(); toast("已认领角色并展开专属秘密信封！"); }));
       } else if (panel === "cards") {
         wrap.innerHTML = `
@@ -1434,15 +1495,10 @@
         wrap.querySelectorAll("[data-wdel]").forEach((b) => b.addEventListener("click", () => { state.whispers = state.whispers.filter((w) => w.id !== b.dataset.wdel); render(); }));
       } else if (panel === "settings") {
         wrap.innerHTML = `
-          <div class="card">
+          <div class="card" style="gap:6px;">
             <b style="font-size:12.5px;">⚙️ 剧场设置（直连当前酒馆 API）</b>
             <p class="lead">模型、预设、世界书直接复用 SillyTavern 原生设置，点右上 × 随时返回调整。</p>
-            <b style="font-size:12px;">🎨 七套主题</b>
-            <div class="themes">${THEMES.map(([id, label, sw, wide]) => `
-              <button type="button" class="theme-btn ${wide ? "wide" : ""}" data-pick-th="${id}" aria-pressed="${id === state.theme}">
-                <span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join("")}</span><span>${esc(label)}</span>
-              </button>`).join("")}
-            </div>
+            ${renderThemeGroupsHtml()}
             <b style="font-size:12px;margin-top:4px;">🫧 悬浮球形态</b>
             <div class="seg" style="width:100%;grid-template-columns:1fr 1fr;">
               <button type="button" data-pick-orb="ball" class="${state.orbStyle === "ball" ? "on" : ""}">⚪ 球状</button>
@@ -1549,7 +1605,7 @@
       $("mini-phone").classList.toggle("hidden", state.pcPhoneView !== "open");
       $("ph-tab-home").classList.toggle("on", state.pcPhoneTab === "home");
       $("ph-tab-set").classList.toggle("on", state.pcPhoneTab === "settings");
-      $("ph-dn").textContent = state.theme === "link-night" ? "☀" : "☾";
+      $("ph-dn").textContent = isDark(state.theme) ? "☀" : "☾";
       $("ph-sub").textContent = !isActive ? "单人就绪 · 点击进入游玩界面" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人在线`;
       $("mock-qr-label").textContent = !isActive ? "COOP LINK" : `COOP · ${state.role === "host" ? "房主" : "搭档"}(${count})`;
 
@@ -1568,7 +1624,7 @@
       $("th-floor-stat").textContent = `共 ${state.chat.length} 楼`;
       $("th-toggle-html").textContent = state.renderHtml ? "🧩 状态栏：开" : "📖 纯净阅读";
       $("th-toggle-html").classList.toggle("on", state.renderHtml);
-      $("th-dn-btn").textContent = state.theme === "link-night" ? "☀" : "☾";
+      $("th-dn-btn").textContent = isDark(state.theme) ? "☀" : "☾";
       $("th-tab-chat").textContent = `💬 私聊 (${state.privateChat.length})`;
       $("th-tab-whisper").textContent = `✉️ 导演台 (${state.whispers.length})`;
       document.querySelectorAll("[data-side-panel]").forEach((b) => b.classList.toggle("on", b.dataset.sidePanel === state.sidePanel));
@@ -1590,7 +1646,7 @@
       // ③ 手机实机 A（手机剧场）
       $("m-th-title").textContent = card.name;
       $("m-th-sub").textContent = `${!isActive ? "单人直连" : `${state.role === "host" ? "房主" : "搭档"} · ${count}人`} · ${state.mode === "batch" ? "合交" : "轮流"}`;
-      $("m-th-dn").textContent = state.theme === "link-night" ? "☀" : "☾";
+      $("m-th-dn").textContent = isDark(state.theme) ? "☀" : "☾";
       $("m-tab-chat").textContent = `💬 私聊(${state.privateChat.length})`;
       $("m-tab-whisper").textContent = `✉️ 导演台(${state.whispers.length})`;
       document.querySelectorAll("[data-m-panel]").forEach((b) => b.classList.toggle("on", state.mobileDrawerOpen && b.dataset.mPanel === state.mobilePanel));
@@ -1695,14 +1751,14 @@
     $("canvas-swap-orb").addEventListener("click", () => { state.orbStyle = state.orbStyle === "ball" ? "clapper" : "ball"; state.pcPhoneView = "orb"; render(); });
     $("mock-qr-toggle").addEventListener("click", () => { state.pcPhoneView = state.pcPhoneView === "open" ? "orb" : "open"; render(); });
     $("mock-qr-theater").addEventListener("click", () => { if (state.secFilter === "sec-orb") state.secFilter = "sec-pc"; render(); $("sec-pc").scrollIntoView({ behavior: "smooth" }); });
-    $("ph-dn").addEventListener("click", () => applyTheme(state.theme === "link-night" ? "link-milk" : "link-night"));
+    $("ph-dn").addEventListener("click", () => applyTheme(toggleDayNight(state.theme)));
     $("ph-min").addEventListener("click", () => { state.pcPhoneView = "orb"; render(); });
     $("ph-close").addEventListener("click", () => { state.pcPhoneView = "hidden"; render(); toast("点底部 QR 按钮可随时呼出小手机"); });
     $("ph-tab-home").addEventListener("click", () => { state.pcPhoneTab = "home"; render(); });
     $("ph-tab-set").addEventListener("click", () => { state.pcPhoneTab = "settings"; render(); });
 
     // ② PC 剧场事件
-    $("th-dn-btn").addEventListener("click", () => applyTheme(state.theme === "link-night" ? "link-milk" : "link-night"));
+    $("th-dn-btn").addEventListener("click", () => applyTheme(toggleDayNight(state.theme)));
     $("th-to-phone").addEventListener("click", () => { state.pcPhoneView = "open"; if (state.secFilter === "sec-pc") state.secFilter = "sec-orb"; render(); $("sec-orb").scrollIntoView({ behavior: "smooth" }); });
     $("th-toggle-html").addEventListener("click", () => { state.renderHtml = !state.renderHtml; render(); });
     $("th-sim-stream").addEventListener("click", () => startStream());
@@ -1713,7 +1769,7 @@
     $("th-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = $("th-input").value; $("th-input").value = ""; sendStory(v); } });
 
     // ③ 手机实机事件
-    $("m-th-dn").addEventListener("click", () => applyTheme(state.theme === "link-night" ? "link-milk" : "link-night"));
+    $("m-th-dn").addEventListener("click", () => applyTheme(toggleDayNight(state.theme)));
     $("m-th-html").addEventListener("click", () => { state.renderHtml = !state.renderHtml; render(); toast(state.renderHtml ? "手机状态栏渲染：开" : "手机纯净阅读模式"); });
     $("m-sheet-close").addEventListener("click", () => { state.mobileDrawerOpen = false; render(); });
     document.querySelectorAll("[data-m-panel]").forEach((b) => b.addEventListener("click", () => {

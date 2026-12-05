@@ -1,5 +1,5 @@
-// ST-Coop 全游玩剧场模式（Theater Mode）：Mini-Duo 宽屏双栏 / 手机抽屉剧场骨架
-// 打开脚本即可完整游玩酒馆核心功能：看剧 + 沙盒状态栏 + 切刷/换一段/编辑/删除 + 角色卡海报墙 + 联机合交 + 双人私聊 + 给 AI 递小纸条
+// ST-Coop 全游玩剧场模式（Theater Mode）：宽屏双栏 / 手机抽屉剧场骨架
+// 打开脚本即可完整游玩酒馆核心功能：看剧 + 沙盒状态栏 + 切刷/换一段/编辑/删除 + 提取人物与认领 + 角色卡海报墙 + 联机合交 + 双人私聊 + 导演台
 
 import { renderQrSvg } from "./qrcode.js";
 import { DIRECTOR_TASTES, drawSpiceOffers } from "./card-analyzer.js";
@@ -9,7 +9,13 @@ import {
   installSandboxResizeListener,
   renderStoryMessageHtml,
 } from "./story-renderer.js";
-import { DEFAULT_THEME, DUO_THEMES, THEME_LABELS } from "./ui.js";
+import {
+  DEFAULT_THEME,
+  OTHER_THEMES,
+  THEME_LABELS,
+  isDarkTheme,
+  toggleDayNightTheme,
+} from "./ui.js";
 import { isLocalRelayUrl, relayToHealthUrl, relayToHttpBaseUrl } from "./transport.js";
 
 const THEATER_ID = "st-coop-theater";
@@ -121,7 +127,7 @@ export class TheaterUI {
     const sheetTitle = this.el.querySelector('[data-th="mobile-sheet-title"]');
     if (sheetTitle) {
       const names = {
-        overview: "🃏 拆卡选角",
+        overview: "🃏 提取人物",
         cards: "🎭 切换角色卡",
         room: "🔐 联机房间控制",
         chat: "💬 双人加密私聊",
@@ -231,7 +237,7 @@ export class TheaterUI {
         </div>
         <div class="stc-th-top-r">
           <button type="button" class="stc-icon-btn" data-th-act="open-settings" title="打开设置页（换肤 / 云端中转 / 悬浮球 / 角色名）">⚙</button>
-          <button type="button" class="stc-icon-btn" data-th-act="toggle-dn" title="快切 ☾ 黑夜 / ☀ 奶白">☀</button>
+          <button type="button" class="stc-icon-btn" data-th-act="toggle-dn" title="快切 ☀ 日间 / ☾ 黑夜">☾</button>
           <button type="button" class="stc-btn soft xs" data-th-act="to-phone" title="缩回可拖拽小手机悬浮窗">📱 小手机</button>
           <button type="button" class="stc-icon-btn" data-th-act="close" title="回到酒馆原界面">×</button>
         </div>
@@ -261,7 +267,7 @@ export class TheaterUI {
 
         <aside class="stc-th-side-col" data-mobile-sheet="closed">
           <div class="stc-th-tools" data-th="tools">
-            <button type="button" class="stc-tool-chip" data-th-panel="overview">🃏 拆卡</button>
+            <button type="button" class="stc-tool-chip" data-th-panel="overview">🃏 提取人物</button>
             <button type="button" class="stc-tool-chip" data-th-panel="cards">🎭 换卡</button>
             <button type="button" class="stc-tool-chip" data-th-panel="room">🔐 联机</button>
             <button type="button" class="stc-tool-chip" data-th-panel="chat">💬 私聊</button>
@@ -310,8 +316,7 @@ export class TheaterUI {
       this.renderRightPanel();
     });
     q('[data-th-act="toggle-dn"]')?.addEventListener("click", () => {
-      const next = this.state.theme === "link-night" ? "link-milk" : "link-night";
-      this.actions.onSetTheme?.(next);
+      this.actions.onSetTheme?.(toggleDayNightTheme(this.state.theme));
     });
 
     q('[data-th-act="toggle-html"]')?.addEventListener("click", () => {
@@ -439,7 +444,9 @@ export class TheaterUI {
 
     const dnBtn = q('[data-th-act="toggle-dn"]');
     if (dnBtn) {
-      dnBtn.textContent = s.theme === "link-night" ? "☀" : "☾";
+      const dark = isDarkTheme(s.theme);
+      dnBtn.textContent = dark ? "☀" : "☾";
+      dnBtn.title = dark ? "切换到日间模式" : "切换到黑夜模式";
     }
   }
 
@@ -624,7 +631,7 @@ export class TheaterUI {
       const p = btn.dataset.thPanel;
       btn.classList.toggle("on", p === this.rightPanel);
       if (p === "overview") {
-        btn.textContent = roleCount > 0 ? `🃏 拆卡 (${roleCount})` : "🃏 拆卡";
+        btn.textContent = roleCount > 0 ? `🃏 提取人物 (${roleCount})` : "🃏 提取人物";
       } else if (p === "chat") {
         btn.textContent = this.unreadPrivateCount > 0 ? `💬 私聊 (${this.unreadPrivateCount})` : "💬 私聊";
       } else if (p === "whisper") {
@@ -681,12 +688,12 @@ export class TheaterUI {
     const mySlot = isGuest ? (s.myPeerId || "") : "host";
 
     const statusBadge = board.analyzing
-      ? "⏳ AI 拆卡中…"
+      ? "⏳ AI 提取中…"
       : board.analyzedBy === "ai"
-        ? `🤖 AI 拆卡 · ${roles.length} 位`
+        ? `🤖 AI 提取 · ${roles.length} 位`
         : roles.length > 0
           ? `⚡ 极速提取 · ${roles.length} 位`
-          : "待拆卡";
+          : "待提取";
 
     wrap.innerHTML = `
       <div class="stc-card" style="gap:8px;">
@@ -714,17 +721,17 @@ export class TheaterUI {
 
       <div class="stc-card" style="gap:8px;">
         <div class="stc-row" style="justify-content:space-between;align-items:center;">
-          <strong style="font-size:13px;">🃏 拆卡提取角色（Mini-Duo）</strong>
+          <strong style="font-size:13px;">🃏 提取人物与角色认领</strong>
           <span class="stc-role-stat-pill" data-ai="${board.analyzedBy === "ai" ? "1" : "0"}">${escapeHtml(statusBadge)}</span>
         </div>
         ${
           !isGuest
             ? `<div class="stc-role-actions">
-                <button type="button" class="stc-btn pri xs" data-ov="analyze-ai" ${board.analyzing ? "disabled" : ""} style="flex:1.25;">${board.analyzing ? "⏳ AI 正在拆解卡面与世界书…" : "🤖 AI 深度拆卡提取角色"}</button>
+                <button type="button" class="stc-btn pri xs" data-ov="analyze-ai" ${board.analyzing ? "disabled" : ""} style="flex:1.25;">${board.analyzing ? "⏳ AI 正在扫描卡面与世界书…" : "🤖 AI 深度提取人物"}</button>
                 <button type="button" class="stc-btn soft xs" data-ov="analyze-quick" ${board.analyzing ? "disabled" : ""}>⚡ 极速</button>
-                <button type="button" class="stc-btn xs" data-ov="toggle-add-role">＋ 加角</button>
+                <button type="button" class="stc-btn xs" data-ov="toggle-add-role">＋ 加人物</button>
               </div>`
-            : `<div class="stc-guest-tip">房主拆卡后角色列表会端到端同步给你；点下方任意角色即可认领并查看你的专属秘密。</div>`
+            : `<div class="stc-guest-tip">房主提取人物后角色列表会端到端同步给你；点下方任意人物即可认领并查看你的专属秘密。</div>`
         }
         ${
           this.showAddRole && !isGuest
@@ -761,7 +768,7 @@ export class TheaterUI {
         <div class="stc-role-list">
           ${
             roles.length === 0
-              ? `<div class="stc-lead" style="text-align:center;padding:12px 4px;">点上方「🤖 AI 深度拆卡」自动扫描角色卡与内置世界书，提取所有可扮演角色、性格口吻与隐藏秘密。</div>`
+              ? `<div class="stc-lead" style="text-align:center;padding:12px 4px;">点上方「🤖 AI 深度提取人物」自动扫描角色卡与内置世界书，提取所有可扮演人物、性格口吻与隐藏秘密。</div>`
               : roles
                   .map((r) => {
                     const claimEntries = Object.entries(claims).filter(([, c]) => c && c.roleId === r.id);
@@ -845,7 +852,7 @@ export class TheaterUI {
                 <strong style="font-size:12.5px;">🔐 双人实时加密联机</strong>
                 <button type="button" class="stc-link-btn" data-ov="goto-room">去开房 / 入房 →</button>
               </div>
-              <p class="stc-lead">开房后搭档扫二维码免装酒馆即可直接加入，一起认领上面拆出的角色分演同一幕！</p>
+              <p class="stc-lead">开房后搭档扫二维码免装酒馆即可直接加入，一起认领上面提取的人物分演同一幕！</p>
             </div>`
       }
     `;
@@ -1318,8 +1325,10 @@ export class TheaterUI {
   renderSettingsPanel(wrap) {
     const s = this.state;
     const settings = this.getSettings?.() || {};
-    const isLinkNight = s.theme === "link-night";
+    const isImpastoDay = s.theme === "impasto";
+    const isImpastoNight = s.theme === "impasto-night";
     const isLinkMilk = s.theme === "link-milk";
+    const isLinkNight = s.theme === "link-night";
     const orbStyle = settings.orbStyle === "clapper" ? "clapper" : "ball";
     const relayUrl = settings.relayUrl || "ws://127.0.0.1:8787";
     const localMode = isLocalRelayUrl(relayUrl);
@@ -1341,16 +1350,25 @@ export class TheaterUI {
       </div>
 
       <div class="stc-card" style="gap:9px;">
-        <span class="stc-lbl">🎨 主题皮肤</span>
-        <div class="stc-tp-group ${isLinkNight || isLinkMilk ? "on" : ""}">
+        <span class="stc-lbl">🎨 油画主题（默认）</span>
+        <div class="stc-tp-group ${isImpastoDay || isImpastoNight ? "on" : ""}">
           <div class="stc-tp-mode">
-            <button type="button" class="stc-tp-seg ${isLinkNight ? "on" : ""}" data-st-theme="link-night">☾ 黑夜（梅紫）</button>
-            <button type="button" class="stc-tp-seg ${isLinkMilk ? "on" : ""}" data-st-theme="link-milk">☀ 奶白（樱粉）</button>
+            <button type="button" class="stc-tp-seg ${isImpastoDay ? "on" : ""}" data-st-theme="impasto">☀ 油画日间</button>
+            <button type="button" class="stc-tp-seg ${isImpastoNight ? "on" : ""}" data-st-theme="impasto-night">☾ 油画黑夜</button>
           </div>
         </div>
 
+        <span class="stc-lbl">LINK 奶白家族</span>
+        <div class="stc-tp-group ${isLinkMilk || isLinkNight ? "on" : ""}">
+          <div class="stc-tp-mode">
+            <button type="button" class="stc-tp-seg ${isLinkMilk ? "on" : ""}" data-st-theme="link-milk">☀ 奶白（默认）</button>
+            <button type="button" class="stc-tp-seg ${isLinkNight ? "on" : ""}" data-st-theme="link-night">☾ 黑夜（梅紫）</button>
+          </div>
+        </div>
+
+        <span class="stc-lbl">其他主题</span>
         <div class="stc-themes">
-          ${DUO_THEMES.map(
+          ${OTHER_THEMES.map(
             ([id, label, colors, isWide]) => `
             <button type="button" class="stc-theme-btn${isWide ? " stc-theme-wide" : ""}" data-st-theme="${id}" aria-pressed="${id === s.theme}">
               <span class="stc-sw">${colors.map((c) => `<i style="background:${c}"></i>`).join("")}</span>

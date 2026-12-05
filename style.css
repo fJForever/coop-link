@@ -1,56 +1,98 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   ST-Coop 酒馆联机扩展样式（全量作用域隔离，绝不污染 SillyTavern 原生 :root）
-   融合：LINK 家族「奶白（☾ 黑夜默认 / ☀ 日间）」+ Mini-Duo 四套片场配色
+   COOP LINK 酒馆联机扩展样式（全量作用域隔离，绝不污染 SillyTavern 原生 :root）
+   主题分组：油画主题（默认：☀ 日间 / ☾ 黑夜）+ LINK 奶白家族（☀ 奶白 / ☾ 黑夜）+ 其他主题
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .st-coop-hidden {
   display: none !important;
 }
 
-/* ★ 默认：LINK 奶白 · ☾ 黑夜模式（梅紫硅胶 · 香槟金环 · 梅黑哑光底） */
-[data-st-coop-theme="link-night"],
+/* ★ 默认：油画主题 · ☀ 日间（厚涂暖调油画画布精雕层） */
+[data-st-coop-theme="impasto"],
 [data-st-coop-theme=""] {
-  --stc-bg: #120a13;
+  --stc-bg: #fbe2d0;
   --stc-bg-image:
-    radial-gradient(120% 70% at 12% -8%, rgba(150, 62, 156, 0.24), transparent 62%),
-    radial-gradient(110% 60% at 92% 6%, rgba(214, 189, 150, 0.08), transparent 58%),
-    linear-gradient(180deg, #1b0e1d 0%, #120a13 55%, #09050a 100%);
-  --stc-surface: rgba(238, 222, 242, 0.065);
-  --stc-surface-solid: #1e1320;
-  --stc-surface2: rgba(238, 222, 242, 0.10);
-  --stc-ink: #f4ece3;
-  --stc-sub: #b9a5ad;
-  --stc-faint: #958290;
-  --stc-line: rgba(232, 214, 236, 0.14);
-  --stc-line-strong: rgba(192, 108, 194, 0.45);
-  --stc-input: rgba(14, 7, 16, 0.88);
-  --stc-accent: #c06cc2;
-  --stc-accent-btn: linear-gradient(135deg, #c06cc2, #8f3993);
-  --stc-accent-ink: #fff7fc;
-  --stc-accent-soft: rgba(192, 108, 194, 0.18);
-  --stc-accent-glow: rgba(192, 108, 194, 0.45);
-  --stc-accent2: #d6bd96;
-  --stc-ok: #5fd08e;
-  --stc-dot-live: #5fd08e;
-  --stc-danger: #e0566f;
-  --stc-paper: #f6efe6;
-  --stc-paper-ink: #2a1820;
-  --stc-paper-sub: #8a5a6c;
-  --stc-seal-bg: linear-gradient(135deg, #c06cc2, #76207a);
-  --stc-seal-ink: #fff3fa;
-  --stc-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  --stc-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
-  --stc-clap-arm: repeating-linear-gradient(-55deg, #3a1240 0 5px, #e2b6df 5px 10px);
-  --stc-clap-arm-bd: #76207a;
-  --stc-clap-bd: linear-gradient(135deg, #9b469f, #5e1868);
-  --stc-clap-bd-line: #d6bd96;
-  --stc-clap-ink: #f4ece3;
-  --stc-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+    radial-gradient(620px 360px at 14% 0%, rgba(255, 248, 238, 0.80), transparent 62%),
+    radial-gradient(520px 340px at 92% 8%, rgba(246, 184, 148, 0.56), transparent 60%),
+    repeating-linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0 10px, rgba(242, 182, 144, 0.08) 10px 22px);
+  --stc-surface: linear-gradient(180deg, #fffcf7 0%, #fff5e9 100%);
+  --stc-surface-solid: #fff9f1;
+  --stc-surface2: #f9e9d8;
+  --stc-ink: #2b1f1a;
+  --stc-sub: #5e4436;
+  --stc-faint: #846553;
+  --stc-line: #e1be9e;
+  --stc-line-strong: #d5ab86;
+  --stc-input: #fffefb;
+  --stc-accent: #c95424;
+  --stc-accent-btn: linear-gradient(180deg, #dc6932 0%, #be491d 100%);
+  --stc-accent-ink: #fffaf2;
+  --stc-accent-soft: #fce8d6;
+  --stc-accent-glow: rgba(201, 84, 36, 0.32);
+  --stc-accent2: #6d9ec0;
+  --stc-ok: #4a6f3b;
+  --stc-dot-live: #4a6f3b;
+  --stc-danger: #ad3a2b;
+  --stc-paper: linear-gradient(180deg, #fffefb 0%, #fff6ea 100%);
+  --stc-paper-ink: #2b1f1a;
+  --stc-paper-sub: #7c5b48;
+  --stc-seal-bg: linear-gradient(145deg, #dc6932, #b23f18);
+  --stc-seal-ink: #fffaf2;
+  --stc-card-shadow: 0 3px 0 rgba(195, 123, 53, 0.18), 0 12px 24px -12px rgba(118, 65, 30, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.92);
+  --stc-shadow: 0 4px 0 rgba(195, 123, 53, 0.22), 0 20px 42px -12px rgba(118, 65, 30, 0.34), inset 0 2px 0 rgba(255, 255, 255, 0.88);
+  --stc-clap-arm: repeating-linear-gradient(-55deg, #4a2f1d 0 5px, #fff4e4 5px 10px);
+  --stc-clap-arm-bd: #4a2f1d;
+  --stc-clap-bd: linear-gradient(145deg, #dc6932, #b8431b);
+  --stc-clap-bd-line: #8d3012;
+  --stc-clap-ink: #fffaf2;
+  --stc-sans: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --stc-serif: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+  color-scheme: light;
+}
+
+/* ★ 油画主题 · ☾ 黑夜（深胡桃画布 · 暖烛赭红厚涂 · 鎏金高光） */
+[data-st-coop-theme="impasto-night"] {
+  --stc-bg: #19110e;
+  --stc-bg-image:
+    radial-gradient(640px 360px at 14% 0%, rgba(229, 122, 68, 0.20), transparent 62%),
+    radial-gradient(520px 340px at 90% 10%, rgba(232, 184, 97, 0.11), transparent 60%),
+    repeating-linear-gradient(125deg, rgba(255, 226, 194, 0.045) 0 10px, rgba(0, 0, 0, 0.14) 10px 22px);
+  --stc-surface: linear-gradient(180deg, #2b1e18 0%, #211611 100%);
+  --stc-surface-solid: #261a14;
+  --stc-surface2: #33241c;
+  --stc-ink: #f7eadb;
+  --stc-sub: #c6ab94;
+  --stc-faint: #9b806c;
+  --stc-line: #4d3629;
+  --stc-line-strong: #734e38;
+  --stc-input: #17100c;
+  --stc-accent: #e57a44;
+  --stc-accent-btn: linear-gradient(180deg, #eb844d 0%, #c45221 100%);
+  --stc-accent-ink: #fffaf2;
+  --stc-accent-soft: rgba(229, 122, 68, 0.20);
+  --stc-accent-glow: rgba(229, 122, 68, 0.42);
+  --stc-accent2: #8ab4d4;
+  --stc-ok: #78b86a;
+  --stc-dot-live: #78b86a;
+  --stc-danger: #e46252;
+  --stc-paper: linear-gradient(180deg, #2d201a 0%, #241914 100%);
+  --stc-paper-ink: #f6e7d7;
+  --stc-paper-sub: #c6a88f;
+  --stc-seal-bg: linear-gradient(145deg, #eb844d, #b84419);
+  --stc-seal-ink: #fffaf2;
+  --stc-card-shadow: 0 3px 0 rgba(0, 0, 0, 0.34), 0 12px 26px -10px rgba(0, 0, 0, 0.52), inset 0 1.5px 0 rgba(255, 224, 190, 0.10);
+  --stc-shadow: 0 4px 0 rgba(0, 0, 0, 0.38), 0 20px 44px -10px rgba(0, 0, 0, 0.68), inset 0 1.5px 0 rgba(255, 224, 190, 0.12);
+  --stc-clap-arm: repeating-linear-gradient(-55deg, #2e1b11 0 5px, #f2d2ad 5px 10px);
+  --stc-clap-arm-bd: #6b452e;
+  --stc-clap-bd: linear-gradient(145deg, #e57a44, #a83f18);
+  --stc-clap-bd-line: #f0b85a;
+  --stc-clap-ink: #fffaf2;
+  --stc-sans: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --stc-serif: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
   color-scheme: dark;
 }
 
-/* ★ LINK 奶白 · ☀ 日间模式（樱粉瓷白柔光 + 清晰深梅字） */
+/* ★ LINK 奶白家族 · ☀ 奶白（家族默认：樱粉瓷白柔光 + 清晰深梅字） */
 [data-st-coop-theme="link-milk"] {
   --stc-bg: #fff6fa;
   --stc-bg-image:
@@ -92,49 +134,49 @@
   color-scheme: light;
 }
 
-/* ★ Mini-Duo 旗舰 · 油画片场（厚涂暖调 Atelier 精雕层） */
-[data-st-coop-theme="impasto"] {
-  --stc-bg: #fbe2d0;
+/* ★ LINK 奶白家族 · ☾ 黑夜模式（梅紫硅胶 · 香槟金环 · 梅黑哑光底） */
+[data-st-coop-theme="link-night"] {
+  --stc-bg: #120a13;
   --stc-bg-image:
-    radial-gradient(620px 360px at 14% 0%, rgba(255, 248, 238, 0.80), transparent 62%),
-    radial-gradient(520px 340px at 92% 8%, rgba(246, 184, 148, 0.56), transparent 60%),
-    repeating-linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0 10px, rgba(242, 182, 144, 0.08) 10px 22px);
-  --stc-surface: linear-gradient(180deg, #fffcf7 0%, #fff5e9 100%);
-  --stc-surface-solid: #fff9f1;
-  --stc-surface2: #f9e9d8;
-  --stc-ink: #2b1f1a;
-  --stc-sub: #5e4436;
-  --stc-faint: #846553;
-  --stc-line: #e1be9e;
-  --stc-line-strong: #d5ab86;
-  --stc-input: #fffefb;
-  --stc-accent: #c95424;
-  --stc-accent-btn: linear-gradient(180deg, #dc6932 0%, #be491d 100%);
-  --stc-accent-ink: #fffaf2;
-  --stc-accent-soft: #fce8d6;
-  --stc-accent-glow: rgba(201, 84, 36, 0.32);
-  --stc-accent2: #6d9ec0;
-  --stc-ok: #4a6f3b;
-  --stc-dot-live: #4a6f3b;
-  --stc-danger: #ad3a2b;
-  --stc-paper: linear-gradient(180deg, #fffefb 0%, #fff6ea 100%);
-  --stc-paper-ink: #2b1f1a;
-  --stc-paper-sub: #7c5b48;
-  --stc-seal-bg: linear-gradient(145deg, #dc6932, #b23f18);
-  --stc-seal-ink: #fffaf2;
-  --stc-card-shadow: 0 3px 0 rgba(195, 123, 53, 0.18), 0 12px 24px -12px rgba(118, 65, 30, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.92);
-  --stc-shadow: 0 4px 0 rgba(195, 123, 53, 0.22), 0 20px 42px -12px rgba(118, 65, 30, 0.34), inset 0 2px 0 rgba(255, 255, 255, 0.88);
-  --stc-clap-arm: repeating-linear-gradient(-55deg, #4a2f1d 0 5px, #fff4e4 5px 10px);
-  --stc-clap-arm-bd: #4a2f1d;
-  --stc-clap-bd: linear-gradient(145deg, #dc6932, #b8431b);
-  --stc-clap-bd-line: #8d3012;
-  --stc-clap-ink: #fffaf2;
-  --stc-sans: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+    radial-gradient(120% 70% at 12% -8%, rgba(150, 62, 156, 0.24), transparent 62%),
+    radial-gradient(110% 60% at 92% 6%, rgba(214, 189, 150, 0.08), transparent 58%),
+    linear-gradient(180deg, #1b0e1d 0%, #120a13 55%, #09050a 100%);
+  --stc-surface: rgba(238, 222, 242, 0.065);
+  --stc-surface-solid: #1e1320;
+  --stc-surface2: rgba(238, 222, 242, 0.10);
+  --stc-ink: #f4ece3;
+  --stc-sub: #b9a5ad;
+  --stc-faint: #958290;
+  --stc-line: rgba(232, 214, 236, 0.14);
+  --stc-line-strong: rgba(192, 108, 194, 0.45);
+  --stc-input: rgba(14, 7, 16, 0.88);
+  --stc-accent: #c06cc2;
+  --stc-accent-btn: linear-gradient(135deg, #c06cc2, #8f3993);
+  --stc-accent-ink: #fff7fc;
+  --stc-accent-soft: rgba(192, 108, 194, 0.18);
+  --stc-accent-glow: rgba(192, 108, 194, 0.45);
+  --stc-accent2: #d6bd96;
+  --stc-ok: #5fd08e;
+  --stc-dot-live: #5fd08e;
+  --stc-danger: #e0566f;
+  --stc-paper: #f6efe6;
+  --stc-paper-ink: #2a1820;
+  --stc-paper-sub: #8a5a6c;
+  --stc-seal-bg: linear-gradient(135deg, #c06cc2, #76207a);
+  --stc-seal-ink: #fff3fa;
+  --stc-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --stc-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
+  --stc-clap-arm: repeating-linear-gradient(-55deg, #3a1240 0 5px, #e2b6df 5px 10px);
+  --stc-clap-arm-bd: #76207a;
+  --stc-clap-bd: linear-gradient(135deg, #9b469f, #5e1868);
+  --stc-clap-bd-line: #d6bd96;
+  --stc-clap-ink: #f4ece3;
+  --stc-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --stc-serif: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
-  color-scheme: light;
+  color-scheme: dark;
 }
 
-/* ① Mini-Duo 夜场玫瑰 */
+/* 其他主题 ① 夜场玫瑰 */
 [data-st-coop-theme="rose"] {
   --stc-bg: #140d17;
   --stc-bg-image: none;
@@ -173,7 +215,7 @@
   color-scheme: dark;
 }
 
-/* ② Mini-Duo 炭黑琥珀 */
+/* 其他主题 ② 炭黑琥珀 */
 [data-st-coop-theme="amber"] {
   --stc-bg: #161412;
   --stc-bg-image: none;
@@ -212,7 +254,7 @@
   color-scheme: dark;
 }
 
-/* ③ Mini-Duo 日站风 */
+/* 其他主题 ③ 日站风 */
 [data-st-coop-theme="day"] {
   --stc-bg: #f5f0e8;
   --stc-bg-image: none;
@@ -251,7 +293,7 @@
   color-scheme: light;
 }
 
-/* ④ Mini-Duo OnlyFans 风 */
+/* 其他主题 ④ OnlyFans 风 */
 [data-st-coop-theme="of"] {
   --stc-bg: #ffffff;
   --stc-bg-image: none;
@@ -776,6 +818,14 @@
   flex: none;
   border: 1.5px solid var(--stc-accent);
 }
+.stc-tp-dot.d-impasto {
+  background: linear-gradient(135deg, #fbe2d0 0 44%, #c95424 56% 100%);
+  border-color: #c95424;
+}
+.stc-tp-dot.d-impasto-night {
+  background: linear-gradient(135deg, #2b1e18 0 44%, #e57a44 56% 100%);
+  border-color: #f0b85a;
+}
 .stc-tp-dot.d-night {
   background: linear-gradient(135deg, #d6bd96 0 42%, #8b3891 58% 100%);
   border-color: #d6bd96;
@@ -828,7 +878,7 @@
   box-shadow: 0 2px 8px var(--stc-accent-glow);
 }
 
-/* Mini-Duo 四套色块网格 */
+/* 其他主题四套色块网格 */
 .stc-themes {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1547,7 +1597,54 @@
   80% { transform: translateX(4px); }
 }
 
-/* ═══════════ Atelier 油画片场厚涂精雕覆写层 (Mini-Duo) ═══════════ */
+/* ═══════════ 油画主题厚涂精雕覆写层（☀ 日间 + ☾ 黑夜） ═══════════ */
+[data-st-coop-theme="impasto-night"] .stc-phone-top,
+[data-st-coop-theme="impasto-night"] .stc-phone-bottom {
+  background: rgba(34, 23, 18, 0.90);
+  border-color: rgba(115, 78, 56, 0.55);
+}
+[data-st-coop-theme="impasto-night"] .stc-btn.pri {
+  background: linear-gradient(180deg, #eb844d 0%, #c45221 100%);
+  border: 1.5px solid #9e3d16;
+  color: #fffaf2;
+  box-shadow: 0 3px 0 #70280c, 0 10px 18px -8px rgba(229, 122, 68, 0.42), inset 0 1.5px 0 rgba(255, 234, 206, 0.32);
+}
+[data-st-coop-theme="impasto-night"] .stc-batch-card,
+[data-st-coop-theme="impasto-night"] .stc-approval-card {
+  position: relative;
+  overflow: hidden;
+  border-color: #c86a38;
+  background:
+    radial-gradient(240px 100px at 95% 0%, rgba(240, 184, 90, 0.14), transparent 72%),
+    linear-gradient(180deg, #32231b 0%, #261913 100%);
+}
+[data-st-coop-theme="impasto-night"] .stc-batch-card::before,
+[data-st-coop-theme="impasto-night"] .stc-approval-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3.5px;
+  background: linear-gradient(90deg, #f0b85a, #e57a44 55%, #8ab4d4);
+}
+[data-st-coop-theme="impasto-night"] .stc-th-paper {
+  font-family: var(--stc-serif);
+  font-size: 15.5px;
+  line-height: 1.88;
+}
+[data-st-coop-theme="impasto-night"] .stc-th-who-pill {
+  background: rgba(138, 180, 212, 0.18);
+  border-color: rgba(138, 180, 212, 0.45);
+  color: #c9e1f4;
+}
+[data-st-coop-theme="impasto-night"] .stc-role-card.is-mine {
+  border-color: #e57a44;
+  background: linear-gradient(180deg, #38251c 0%, #2c1c14 100%);
+}
+#st-coop-stream-preview[data-st-coop-theme="impasto-night"] {
+  border-color: #6b4935;
+  border-left: 4px solid #e57a44;
+  font-family: var(--stc-serif);
+}
 [data-st-coop-theme="impasto"] .stc-phone-top,
 [data-st-coop-theme="impasto"] .stc-phone-bottom {
   background: rgba(255, 247, 238, 0.88);
@@ -1670,8 +1767,8 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Phase 3：Mini-Duo 架构全游玩剧场模式 (#st-coop-theater)
-   宽屏两列（左剧情纸张流 + 右侧角色/联机/私聊/递纸条/发言），窄屏自动切单列
+   Phase 3：全游玩剧场模式 (#st-coop-theater)
+   宽屏两列（左剧情纸张流 + 右侧提取人物/换卡/联机/私聊/导演台/设置），窄屏自动切单列抽屉
    ═══════════════════════════════════════════════════════════════════════════ */
 #st-coop-theater {
   position: fixed;
@@ -2101,7 +2198,7 @@
   padding-right: 2px;
 }
 
-/* 角色卡面 & 海报墙 (Mini-Duo，强隔离酒馆全局 button 样式防压扁) */
+/* 角色卡面 & 海报墙（强隔离酒馆全局 button 样式防压扁） */
 .stc-card-mini-head {
   display: flex;
   align-items: center;
@@ -2220,7 +2317,7 @@
   text-overflow: ellipsis;
 }
 
-/* Mini-Duo 拆卡选角卡片 & 私密信封 & 导演台口味/加料抽卡 */
+/* 提取人物选角卡片 & 私密信封 & 导演台口味/加料抽卡 */
 .stc-role-stat-pill {
   padding: 2px 8px;
   border-radius: 999px;
@@ -2436,7 +2533,7 @@
   background: linear-gradient(180deg, #fff6eb 0%, #fce3cd 100%);
 }
 
-/* 双人加密私聊气泡 (Mini-Duo) */
+/* 双人加密私聊气泡 */
 .stc-pm-card {
   gap: 8px;
 }

@@ -1,31 +1,58 @@
-/* COOP·LINK 手机免装伴侣页样式：LINK 奶白（☾ 黑夜默认 / ☀ 日间）× Mini-Duo 油画片场 */
+/* COOP·LINK 手机免装伴侣页样式：油画主题（默认：☀ 日间 / ☾ 黑夜）× LINK 奶白家族 × 其他主题 */
 
-:root, :root[data-theme="link-night"] {
-  color-scheme: dark;
-  --bg: #120a13;
+:root, :root[data-theme="impasto"] {
+  color-scheme: light;
+  --bg: #fbe2d0;
   --bg-img:
-    radial-gradient(120% 70% at 12% -8%, rgba(150, 62, 156, 0.24), transparent 62%),
-    radial-gradient(110% 60% at 92% 6%, rgba(214, 189, 150, 0.08), transparent 58%),
-    linear-gradient(180deg, #1b0e1d 0%, #120a13 55%, #09050a 100%);
-  --surface: rgba(238, 222, 242, 0.065);
-  --surface2: rgba(238, 222, 242, 0.10);
-  --ink: #f4ece3;
-  --sub: #b9a5ad;
-  --line: rgba(232, 214, 236, 0.14);
-  --line-strong: rgba(192, 108, 194, 0.45);
-  --input: rgba(14, 7, 16, 0.88);
-  --accent: #c06cc2;
-  --accent-btn: linear-gradient(135deg, #c06cc2, #8f3993);
-  --accent-ink: #fff7fc;
-  --accent-soft: rgba(192, 108, 194, 0.18);
-  --accent-glow: rgba(192, 108, 194, 0.44);
-  --accent2: #d6bd96;
-  --ok: #5fd08e;
-  --danger: #e0566f;
-  --paper: #f6efe6;
-  --paper-ink: #2a1820;
-  --paper-sub: #8a5a6c;
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    radial-gradient(760px 440px at 14% 0%, rgba(255, 248, 238, 0.78), transparent 62%),
+    repeating-linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0 10px, rgba(242, 182, 144, 0.08) 10px 22px);
+  --surface: linear-gradient(180deg, #fffcf7 0%, #fff5e9 100%);
+  --surface2: #f9e9d8;
+  --ink: #2b1f1a;
+  --sub: #5e4436;
+  --line: #e1be9e;
+  --line-strong: #d5ab86;
+  --input: #fffefb;
+  --accent: #c95424;
+  --accent-btn: linear-gradient(180deg, #dc6932 0%, #be491d 100%);
+  --accent-ink: #fffaf2;
+  --accent-soft: #fce8d6;
+  --accent-glow: rgba(201, 84, 36, 0.32);
+  --accent2: #6d9ec0;
+  --ok: #4a6f3b;
+  --danger: #ad3a2b;
+  --paper: linear-gradient(180deg, #fffefb 0%, #fff6ea 100%);
+  --paper-ink: #2b1f1a;
+  --paper-sub: #7c5b48;
+  --shadow: 0 3px 0 rgba(195, 123, 53, 0.18), 0 14px 28px -12px rgba(118, 65, 30, 0.22), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+
+:root[data-theme="impasto-night"] {
+  color-scheme: dark;
+  --bg: #19110e;
+  --bg-img:
+    radial-gradient(640px 360px at 14% 0%, rgba(229, 122, 68, 0.20), transparent 62%),
+    radial-gradient(520px 340px at 90% 10%, rgba(232, 184, 97, 0.11), transparent 60%),
+    repeating-linear-gradient(125deg, rgba(255, 226, 194, 0.045) 0 10px, rgba(0, 0, 0, 0.14) 10px 22px);
+  --surface: linear-gradient(180deg, #2b1e18 0%, #211611 100%);
+  --surface2: #33241c;
+  --ink: #f7eadb;
+  --sub: #c6ab94;
+  --line: #4d3629;
+  --line-strong: #734e38;
+  --input: #17100c;
+  --accent: #e57a44;
+  --accent-btn: linear-gradient(180deg, #eb844d 0%, #c45221 100%);
+  --accent-ink: #fffaf2;
+  --accent-soft: rgba(229, 122, 68, 0.20);
+  --accent-glow: rgba(229, 122, 68, 0.42);
+  --accent2: #8ab4d4;
+  --ok: #78b86a;
+  --danger: #e46252;
+  --paper: linear-gradient(180deg, #2d201a 0%, #241914 100%);
+  --paper-ink: #f6e7d7;
+  --paper-sub: #c6a88f;
+  --shadow: 0 3px 0 rgba(0, 0, 0, 0.34), 0 14px 28px -10px rgba(0, 0, 0, 0.56), inset 0 1.5px 0 rgba(255, 224, 190, 0.10);
 }
 
 :root[data-theme="link-milk"] {
@@ -55,31 +82,32 @@
   --shadow: 0 8px 24px rgba(229, 72, 143, 0.14);
 }
 
-:root[data-theme="impasto"] {
-  color-scheme: light;
-  --bg: #fbe2d0;
+:root[data-theme="link-night"] {
+  color-scheme: dark;
+  --bg: #120a13;
   --bg-img:
-    radial-gradient(760px 440px at 14% 0%, rgba(255, 248, 238, 0.78), transparent 62%),
-    repeating-linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0 10px, rgba(242, 182, 144, 0.08) 10px 22px);
-  --surface: linear-gradient(180deg, #fffcf7 0%, #fff5e9 100%);
-  --surface2: #f9e9d8;
-  --ink: #2b1f1a;
-  --sub: #5e4436;
-  --line: #e1be9e;
-  --line-strong: #d5ab86;
-  --input: #fffefb;
-  --accent: #c95424;
-  --accent-btn: linear-gradient(180deg, #dc6932 0%, #be491d 100%);
-  --accent-ink: #fffaf2;
-  --accent-soft: #fce8d6;
-  --accent-glow: rgba(201, 84, 36, 0.32);
-  --accent2: #6d9ec0;
-  --ok: #4a6f3b;
-  --danger: #ad3a2b;
-  --paper: linear-gradient(180deg, #fffefb 0%, #fff6ea 100%);
-  --paper-ink: #2b1f1a;
-  --paper-sub: #7c5b48;
-  --shadow: 0 3px 0 rgba(195, 123, 53, 0.18), 0 14px 28px -12px rgba(118, 65, 30, 0.22), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+    radial-gradient(120% 70% at 12% -8%, rgba(150, 62, 156, 0.24), transparent 62%),
+    radial-gradient(110% 60% at 92% 6%, rgba(214, 189, 150, 0.08), transparent 58%),
+    linear-gradient(180deg, #1b0e1d 0%, #120a13 55%, #09050a 100%);
+  --surface: rgba(238, 222, 242, 0.065);
+  --surface2: rgba(238, 222, 242, 0.10);
+  --ink: #f4ece3;
+  --sub: #b9a5ad;
+  --line: rgba(232, 214, 236, 0.14);
+  --line-strong: rgba(192, 108, 194, 0.45);
+  --input: rgba(14, 7, 16, 0.88);
+  --accent: #c06cc2;
+  --accent-btn: linear-gradient(135deg, #c06cc2, #8f3993);
+  --accent-ink: #fff7fc;
+  --accent-soft: rgba(192, 108, 194, 0.18);
+  --accent-glow: rgba(192, 108, 194, 0.44);
+  --accent2: #d6bd96;
+  --ok: #5fd08e;
+  --danger: #e0566f;
+  --paper: #f6efe6;
+  --paper-ink: #2a1820;
+  --paper-sub: #8a5a6c;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 :root[data-theme="rose"] {

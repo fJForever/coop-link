@@ -367,14 +367,18 @@ class STCoopController {
         this.ui.resetPositions();
       } else if (action === "theme" && parts[1]) {
         const aliasMap = {
-          night: "link-night",
-          dark: "link-night",
-          milk: "link-milk",
-          light: "link-milk",
-          pink: "link-milk",
           impasto: "impasto",
-          atelier: "impasto",
           oil: "impasto",
+          atelier: "impasto",
+          "impasto-night": "impasto-night",
+          "oil-night": "impasto-night",
+          night: "impasto-night",
+          dark: "impasto-night",
+          milk: "link-milk",
+          "link-milk": "link-milk",
+          pink: "link-milk",
+          "link-night": "link-night",
+          plum: "link-night",
           rose: "rose",
           amber: "amber",
           day: "day",
@@ -385,7 +389,7 @@ class STCoopController {
           this.ui.setTheme(targetTheme);
           notifyUser("info", `已切换主题：${THEME_LABELS[targetTheme]}`);
         } else {
-          notifyUser("warning", "可用主题：night / milk / impasto / rose / amber / day / of");
+          notifyUser("warning", "可用主题：impasto / impasto-night / link-milk / link-night / rose / amber / day / of");
         }
       } else {
         this.ui.togglePhone();
@@ -399,7 +403,7 @@ class STCoopController {
           ctx.SlashCommand.fromProps({
             name: "coop",
             callback: handleCoopSlash,
-            helpString: "开关 COOP LINK 小手机或剧场（可选参数：theater / open / close / orb / settings / reset / theme night|milk|impasto|rose|amber|day|of）",
+            helpString: "开关 COOP LINK 小手机或剧场（可选参数：theater / open / close / orb / settings / reset / theme impasto|impasto-night|link-milk|link-night|rose|amber|day|of）",
           })
         );
         this.slashRegistered = true;
@@ -811,7 +815,7 @@ class STCoopController {
     this.theater.updateState({ whispers: this.soloWhispers.slice() });
   }
 
-  // ───────── Mini-Duo 拆卡提取角色 + 自由认领 + 静默注入酒馆 AI ─────────
+  // ───────── 提取人物 + 自由认领 + 静默注入酒馆 AI ─────────
 
   syncRoleBoardForCurrentCard() {
     if (this.role === "guest") return;
@@ -877,7 +881,7 @@ class STCoopController {
 
   async handleAnalyzeCard(mode = "ai") {
     if (this.role === "guest") {
-      notifyUser("warning", "拆卡提取角色由房主端统一执行并自动同步给你。");
+      notifyUser("warning", "提取人物由房主端统一执行并自动同步给你。");
       return;
     }
     const ctx = getSTContext();
@@ -905,7 +909,7 @@ class STCoopController {
 
     this.roleBoard = { ...this.roleBoard, analyzing: true };
     this.theater.updateState({ roleBoard: { ...this.roleBoard } });
-    notifyUser("info", `正在调用酒馆当前 AI 深度拆解「${card.name}」与内置世界书，请稍候…`);
+    notifyUser("info", `正在调用酒馆当前 AI 深度提取「${card.name}」与内置世界书中的人物，请稍候…`);
 
     try {
       const analyzed = await analyzeCardWithST(ctx);
@@ -919,11 +923,11 @@ class STCoopController {
       };
       this.applyRolePromptToST();
       this.pushRoleBoardUpdate();
-      notifyUser("success", `AI 拆卡完成！共提取 ${analyzed.roles.length} 位角色（已缓存，下次秒开）。`);
+      notifyUser("success", `AI 提取人物完成！共提取 ${analyzed.roles.length} 位人物（已缓存，下次秒开）。`);
     } catch (err) {
       this.roleBoard = { ...this.roleBoard, analyzing: false };
       this.theater.updateState({ roleBoard: { ...this.roleBoard } });
-      notifyUser("error", `AI 拆卡失败：${err?.message || err}`);
+      notifyUser("error", `AI 提取人物失败：${err?.message || err}`);
     }
   }
 

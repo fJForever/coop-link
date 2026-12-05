@@ -1,4 +1,4 @@
-// COOP LINK 拆卡提取角色引擎（Mini-Duo 风格：AI 拆卡 + 内置世界书扫描 + 离线极速兜底 + 口味与私密加料池）
+// COOP LINK 提取人物引擎（AI 深度扫描角色卡与内置世界书 + 离线极速兜底 + 口味与私密加料池）
 // 直接复用 SillyTavern 当前已配置的 AI 接口（ctx.generateQuietPrompt），零额外 API 配置
 
 const CACHE_KEY = "st_coop_card_analysis_v1";
@@ -123,7 +123,7 @@ function isFrontendNoiseEntry(entry) {
 }
 
 /**
- * 极速离线拆卡（不调 AI）：从原卡主角 + {{user}} 搭档位 + 内置世界书人物条目快速提取可扮演角色。
+ * 极速离线提取人物（不调 AI）：从原卡主角 + {{user}} 搭档位 + 内置世界书人物条目快速提取可扮演人物。
  */
 export function quickExtractRolesFromCard(card) {
   if (!card) {
@@ -193,7 +193,7 @@ export function quickExtractRolesFromCard(card) {
 }
 
 /**
- * 解析 AI 返回的拆卡 JSON（兼容带 ```json 包裹或前后杂字）。
+ * 解析 AI 返回的提取人物 JSON（兼容带 ```json 包裹或前后杂字）。
  */
 export function parseAnalyzedCardJson(rawText, fallbackCard = null) {
   const text = String(rawText || "")
@@ -236,7 +236,7 @@ export function parseAnalyzedCardJson(rawText, fallbackCard = null) {
 }
 
 /**
- * 调用 SillyTavern 原生 AI（generateQuietPrompt）深度拆卡提取角色。
+ * 调用 SillyTavern 原生 AI（generateQuietPrompt）深度提取角色卡与世界书人物。
  */
 export async function analyzeCardWithST(ctx) {
   const card = extractActiveCharacterPayload(ctx);
@@ -328,7 +328,7 @@ export function buildRoleCastPrompt(roleBoard) {
   return parts.join("\n");
 }
 
-// ───────── 本地按角色卡指纹缓存拆卡结果 ─────────
+// ───────── 本地按角色卡指纹缓存提取结果 ─────────
 
 function loadCacheMap() {
   try {
