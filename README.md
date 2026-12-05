@@ -78,12 +78,14 @@ https://github.com/fJForever/coop-link
 - 点开悬浮球弹出简洁 **COOP LINK 小手机**，点 **「🎬 进入 COOP LINK 游玩界面」** 或 2×2 磁贴直接进入 PC 双栏 / 手机抽屉全游玩剧场；
 - 单人测试无需任何后端；如需本地双开联机，在 `st-coop\` 目录运行 `npm.cmd run dev` 启动 `ws://127.0.0.1:8787` 即可。
 
-## 在小手机里完成 Cloudflare 公网联机（零 `.bat` / 零命令行）
+## 在小手机里完成 Cloudflare 公网联机（仅房主需点一次，搭档免部署！）
 
-1. 打开小手机 **「设置」→「☁️ Cloudflare 公网联机中心」→ 展开「🚀 网页一键部署到 Cloudflare」**；
-2. 仓库链接已默认填好 `https://github.com/fJForever/coop-link`，直接点 **「☁️ 前往 Cloudflare 官方网页一键部署」**（也可直接点击：[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/fJForever/coop-link)）；
-3. 在打开的 Cloudflare 官方页面点一次 **Deploy**，自动部署中转 Worker + 免费 SQLite DO + 手机免装伴侣页；
-4. 把生成的 `https://st-coop-relay.xxx.workers.dev` 粘回小手机地址框，点 **「⚡ 体检」** 确认 HTTP / WSS 握手 / 伴侣页 / E2EE 四项全绿（国内裸连建议在 Cloudflare 后台绑定个人自定义域名，再粘进小手机「设为中转」）；
+> 别人**不需要自己建 GitHub 仓库**、不需要写任何代码！Cloudflare 官方会自动把本公开模板克隆一份私有副本到房主自己账号下并免费托管（消耗房主自己的免费额度，互不干扰）。**搭档完全不需要注册 Cloudflare 或 GitHub**。
+
+1. 房主打开小手机 **「设置」→「☁️ Cloudflare 公网联机中心」→ 展开「🚀 还没中转？点这里 30 秒免费部署」**；
+2. 点击 **「☁️ 一键免费部署到 Cloudflare」**（或直接点：[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/fJForever/coop-link)）；
+3. 在 Cloudflare 官方页面只需 3 步：① 点 **「新建 GitHub 连接」** 授权（保持默认 `All repositories` 点绿色 `Install & Authorize`）→ ② 勾选 **「创建专用 Git 存储库」** → ③ 其余参数全保持默认，直接点蓝色 **「部署」**，等待约 30 秒即可上线！
+4. 把生成的 `https://st-coop-relay.xxxx.workers.dev` 粘回小手机地址框，点 **「⚡ 体检」** 确认 HTTP / WSS 握手 / 伴侣页 / E2EE 四项全绿（国内裸连建议在 Cloudflare 后台绑定个人自定义域名，再粘进小手机「设为中转」）；
 5. 切回小手机 **「主页」** → 点 **「⚡ 一键创建加密房间」** → 点 **「📱 复制手机伴侣页 / 一键直连链接」** 发给搭档，手机浏览器点开即玩，电脑酒馆粘进「入房」框也能自动识别节点秒进！
 
 ### 备用：本机 CLI 手动部署

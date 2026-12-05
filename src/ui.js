@@ -69,9 +69,12 @@ function clearSavedPositions() {
   }
 }
 
+const OFFICIAL_CF_DEPLOY_URL =
+  "https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2FfJForever%2Fcoop-link";
+
 function buildDeployPowerShellCmd({ proxyPort }) {
   const port = String(proxyPort || "").trim().replace(/[^\d]/g, "");
-  const parts = ["cd st-coop"];
+  const parts = ["cd coop-link"];
   if (port) {
     parts.push(`$env:HTTPS_PROXY="http://127.0.0.1:${port}"`);
     parts.push(`$env:HTTP_PROXY="http://127.0.0.1:${port}"`);
@@ -79,14 +82,6 @@ function buildDeployPowerShellCmd({ proxyPort }) {
   parts.push("npx.cmd wrangler login");
   parts.push("npm.cmd run deploy");
   return parts.join("; ");
-}
-
-function buildCloudflareDeployUrl(repoUrl) {
-  const cleaned = String(repoUrl || "https://github.com/fJForever/coop-link").trim();
-  if (/^https?:\/\/(github\.com|gitlab\.com)\/[^/\s]+\/[^/\s]+/i.test(cleaned)) {
-    return `https://deploy.workers.cloudflare.com/?url=${encodeURIComponent(cleaned.replace(/\.git$/i, ""))}`;
-  }
-  return "https://dash.cloudflare.com/?to=/:account/workers-and-pages/create";
 }
 
 export class CoopUI {
@@ -482,21 +477,19 @@ export class CoopUI {
               <button id="stc-share-relay" class="stc-btn xs" type="button">📤 复制节点地址</button>
             </div>
 
-            <!-- 可折叠：纯前端网页一键部署到 Cloudflare（零 .bat / 零服务端插件） -->
+            <!-- 可折叠：纯前端网页一键部署到 Cloudflare（零 .bat / 零建仓 / 小白直出） -->
             <details id="stc-cf-wizard" class="stc-wizard">
-              <summary>🚀 还没上线？网页一键部署到 Cloudflare（零 .bat）</summary>
+              <summary>🚀 还没中转？点这里 30 秒免费部署（仅房主需一次）</summary>
               <div class="stc-wizard-body">
                 <div class="stc-wiz-step">
-                  <b>① 官方网页一键部署（免费 SQLite DO + 伴侣页）</b>
-                  <p class="stc-lead">根目录已同时内置 manifest.json 与 wrangler.toml。填入你的 GitHub 仓库地址（留空直接进控制台），点下面在浏览器里点一下 Deploy 即可上线：</p>
-                  <input id="stc-repo-url" class="stc-input stc-mono" type="text" placeholder="https://github.com/fJForever/coop-link" />
-                  <button id="stc-cf-web-deploy" class="stc-btn pri xs" type="button">☁️ 前往 Cloudflare 官方网页一键部署</button>
-                  <p class="stc-lead">部署完成后把生成的 https://*.workers.dev 粘回上方中转输入框，点「⚡ 体检」全绿即完成！</p>
+                  <b>① 一键免费部署（不用自己建仓库，搭档免部署）</b>
+                  <p class="stc-lead">点下方按钮后只需 3 步：① 点「新建 GitHub 连接」授权（默认全选即可）→ ② 勾「创建专用 Git 存储库」→ ③ 其余全保持默认直接点蓝色「部署」。约 30 秒出现 https://st-coop-relay.xxxx.workers.dev 网址，复制粘回上方点「⚡ 体检」即可！</p>
+                  <button id="stc-cf-web-deploy" class="stc-btn pri xs" type="button">☁️ 一键免费部署到 Cloudflare</button>
                 </div>
 
                 <div class="stc-wiz-step">
-                  <b>② 绑定个人自定义域名（可选，防国内直连阻断）</b>
-                  <p class="stc-lead">在 Cloudflare 后台进 st-coop-relay → Settings → Domains &amp; Routes → Add Custom Domain 填入域名，再点下面一键切换：</p>
+                  <b>② 绑定个人自定义域名（可选，国内裸连防阻断）</b>
+                  <p class="stc-lead">如国内裸连 *.workers.dev 不通，可开代理，或在 Cloudflare 进 st-coop-relay → Settings → Domains &amp; Routes → Add Custom Domain 绑定自己域名后粘在下面：</p>
                   <div class="stc-row">
                     <input id="stc-custom-domain" class="stc-input stc-mono" type="text" placeholder="coop.你的域名.com" />
                     <button id="stc-apply-domain" class="stc-btn soft xs" type="button">设为中转</button>
@@ -610,7 +603,6 @@ export class CoopUI {
     const maxSyncInput = $("#stc-max-sync");
     const prefixInput = $("#stc-prefix-tpl");
     const proxyPortInput = $("#stc-proxy-port");
-    const repoUrlInput = $("#stc-repo-url");
     const customDomainInput = $("#stc-custom-domain");
     const quickJoinInput = $("#stc-quick-join-input");
 
@@ -619,7 +611,6 @@ export class CoopUI {
       this.actions.onSettingsChanged({
         relayUrl: relayInput?.value.trim() || "ws://127.0.0.1:8787",
         proxyPort: proxyPortInput?.value.trim() || "",
-        repoUrl: repoUrlInput?.value.trim() || "",
         customDomain: customDomainInput?.value.trim() || "",
         roleName: roleNameInput?.value.trim() || "",
         maxSyncMessages: Number.isFinite(parsedMax) && parsedMax >= 0 ? parsedMax : 100,
@@ -637,7 +628,6 @@ export class CoopUI {
 
     relayInput?.addEventListener("change", () => emitSettings());
     proxyPortInput?.addEventListener("change", () => emitSettings());
-    repoUrlInput?.addEventListener("change", () => emitSettings());
     customDomainInput?.addEventListener("change", () => emitSettings());
     roleNameInput?.addEventListener("change", () => emitSettings());
     maxSyncInput?.addEventListener("change", () => emitSettings());
@@ -705,8 +695,7 @@ export class CoopUI {
 
     $("#stc-cf-web-deploy")?.addEventListener("click", () => {
       emitSettings();
-      const targetUrl = buildCloudflareDeployUrl(repoUrlInput?.value);
-      window.open(targetUrl, "_blank", "noopener");
+      window.open(OFFICIAL_CF_DEPLOY_URL, "_blank", "noopener");
     });
 
     $("#stc-preset-local")?.addEventListener("click", () => {
@@ -973,7 +962,6 @@ export class CoopUI {
     };
     setVal("#stc-relay-url", settings.relayUrl);
     setVal("#stc-proxy-port", settings.proxyPort || "");
-    setVal("#stc-repo-url", settings.repoUrl || "https://github.com/fJForever/coop-link");
     setVal("#stc-custom-domain", settings.customDomain || "");
     setVal("#stc-role-name", settings.roleName);
     setVal("#stc-max-sync", String(settings.maxSyncMessages ?? 100));

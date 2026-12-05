@@ -28,7 +28,6 @@ const PEER_SESSION_KEY = "st_coop_peer_ids_v1";
 const DEFAULT_SETTINGS = Object.freeze({
   relayUrl: "ws://127.0.0.1:8787",
   cloudRelayUrl: "",
-  repoUrl: "https://github.com/fJForever/coop-link",
   customDomain: "",
   proxyPort: "",
   roleName: "",

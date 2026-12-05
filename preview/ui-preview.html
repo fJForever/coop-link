@@ -1139,12 +1139,11 @@
               <button type="button" class="btn xs" data-cf-act="copy-relay">📤 复制节点地址</button>
             </div>
             <details class="cf-wiz" ${state.cfWizardOpen ? "open" : ""}>
-              <summary>🚀 还没上线？网页一键部署到 Cloudflare（零 .bat）</summary>
+              <summary>🚀 还没中转？点这里 30 秒免费部署（仅房主需一次）</summary>
               <div class="cf-step">
-                <b>① 官方网页一键部署（免费 SQLite DO + 伴侣页）</b>
-                <span class="lead" style="font-size:10.5px;">扩展根目录已合一 manifest.json + wrangler.toml，填你的 Git 仓库链接（留空直接进控制台），点下面一键部署：</span>
-                <input class="input mono" style="padding:5px 7px;font-size:11px;" value="${esc(state.repoUrl)}" data-cf-repo placeholder="https://github.com/fJForever/coop-link" />
-                <button type="button" class="btn pri xs" data-cf-act="web-deploy">☁️ 前往 Cloudflare 官方网页一键部署</button>
+                <b>① 一键免费部署（不用自己建仓库，搭档免部署）</b>
+                <span class="lead" style="font-size:10.5px;">点下方按钮 → ① 点「新建 GitHub 连接」授权 → ② 勾「创建专用 Git 存储库」→ ③ 其余全默认直接点「部署」，约 30 秒复制网址粘回上方点「⚡ 体检」即可：</span>
+                <button type="button" class="btn pri xs" data-cf-act="web-deploy">☁️ 一键免费部署到 Cloudflare</button>
               </div>
               <div class="cf-step">
                 <b>② 绑定个人自定义域名（防国内阻断，可选）</b>
@@ -1203,12 +1202,8 @@
         container.querySelector('[data-cf-act="copy-relay"]')?.addEventListener("click", () => toast(`已复制节点地址：${state.relayUrl}`));
         container.querySelector('[data-cf-act="open-dash"]')?.addEventListener("click", () => window.open("https://dash.cloudflare.com/?to=/:account/workers-and-pages", "_blank", "noopener"));
         container.querySelector('[data-cf-act="web-deploy"]')?.addEventListener("click", () => {
-          state.repoUrl = container.querySelector("[data-cf-repo]")?.value?.trim() || "";
-          const target = /^https?:\/\/(github\.com|gitlab\.com)\/[^/\s]+\/[^/\s]+/i.test(state.repoUrl)
-            ? `https://deploy.workers.cloudflare.com/?url=${encodeURIComponent(state.repoUrl.replace(/\.git$/i, ""))}`
-            : "https://dash.cloudflare.com/?to=/:account/workers-and-pages/create";
-          window.open(target, "_blank", "noopener");
-          toast("已打开 Cloudflare 官方网页部署入口！");
+          window.open("https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2FfJForever%2Fcoop-link", "_blank", "noopener");
+          toast("已打开 Cloudflare 官方一键部署页！");
         });
         container.querySelector('[data-cf-act="copy-cmd"]')?.addEventListener("click", () => {
           const cmd = `cd st-coop; npx.cmd wrangler login; npm.cmd run deploy`;
